@@ -14,6 +14,30 @@ namespace LottieLite;
 
 use WP_HTML_Tag_Processor;
 
+/**
+ * Gets the URL of the self-hosted dotLottie WASM file.
+ *
+ * Returning an empty string from the `lottie_lite_wasm_url` filter keeps dotLottie's default CDN URL.
+ */
+function get_wasm_url() : string {
+	$asset = require __DIR__ . '/build/dotlottie-player.asset.php';
+	$url = add_query_arg( 'ver', $asset['version'], plugins_url( 'build/dotlottie-player.wasm', __FILE__ ) );
+	$url = apply_filters( 'lottie_lite_wasm_url', $url );
+
+	return is_string( $url ) ? $url : '';
+}
+
+/**
+ * Adds an inline script before the handle that tells it where to load the WASM file from.
+ */
+function add_wasm_url( string $handle ) : void {
+	wp_add_inline_script(
+		$handle,
+		sprintf( 'window.lottieLiteWasmUrl = %s;', wp_json_encode( get_wasm_url() ) ),
+		'before'
+	);
+}
+
 add_action( 'enqueue_block_editor_assets', function() : void {
 	$asset = require __DIR__ . '/build/editor.asset.php';
 	wp_enqueue_script(
@@ -28,6 +52,7 @@ add_action( 'enqueue_block_editor_assets', function() : void {
 		[],
 		$asset['version']
 	);
+	add_wasm_url( 'lottie-lite-admin' );
 } );
 
 add_action( 'wp_enqueue_media', function() : void {
@@ -38,6 +63,7 @@ add_action( 'wp_enqueue_media', function() : void {
 		array_merge( [ 'media-views' ], $asset['dependencies'] ),
 		$asset['version'],
 	);
+	add_wasm_url( 'lottie-lite-media-view' );
 } );
 
 add_action( 'wp_enqueue_scripts', function() : void {
@@ -52,6 +78,7 @@ add_action( 'wp_enqueue_scripts', function() : void {
 			'in_footer' => true,
 		]
 	);
+	add_wasm_url( 'lottie-lite' );
 } );
 
 add_action( 'init', function () {

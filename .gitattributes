@@ -11,6 +11,7 @@
 /node_modules export-ignore
 /blueprint.json export-ignore
 /playwright.config.js export-ignore
+/webpack.config.js export-ignore
 /package.json export-ignore
 /package-lock.json export-ignore
 /composer.json export-ignore
