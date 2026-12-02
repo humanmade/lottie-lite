@@ -120,13 +120,11 @@ The workflow uses the same approach as the build-and-release workflow, pushing b
 
 Files excluded from release builds are defined in `.gitattributes`.
 
-### Version and Release (`.github/workflows/release.yml`)
-- Triggers when a GitHub release is created
-- Extracts version from the release tag (e.g., `v1.3.0` → `1.3.0`)
-- Replaces `__VERSION__` placeholder in `lottie-lite.php` with actual version
-- Commits the versioned file back to the tag
-- Creates a clean ZIP archive excluding development files
-- Uploads the ZIP as a release asset
+### Release (`.github/workflows/release.yml`)
+- Runs by hand from the Actions tab (`workflow_dispatch`) with a version such as `1.3.2`
+- Replaces the `__VERSION__` placeholder in `lottie-lite.php` on a commit off `main`, adds `build/`, and tags that commit once
+- Never moves, deletes or force-pushes a tag, because Packagist rejects changed tags
+- Publishes a GitHub release with generated notes and the plugin ZIP attached
 
 ## Release Process
 
@@ -140,13 +138,15 @@ The plugin uses `__VERSION__` as a placeholder in `lottie-lite.php` that gets re
 
 To create a new release:
 
-1. Ensure all changes are merged to `main` branch
-2. Create a new GitHub release with a version tag (e.g., `v1.3.0`)
-3. The release workflow automatically:
-   - Replaces `__VERSION__` with `1.3.0` in the plugin file
-   - Updates the tag to include the versioned file
+1. Ensure all changes are merged to `main` and its tests pass
+2. Run the Release workflow with the version, without a `v` prefix: `gh workflow run release.yml -f version=1.3.2`
+3. The release workflow:
+   - Replaces `__VERSION__` with `1.3.2` in the plugin file on a release commit off `main`
+   - Commits that file and `build/`, and tags the commit `1.3.2`
    - Creates a distributable ZIP file
-   - Attaches the ZIP to the release
+   - Publishes a GitHub release with the ZIP attached
+
+See `RELEASE.md` for details.
 
 The versioned ZIP file will contain only production files (build artifacts, PHP files) without development files (src, tests, node_modules, etc.).
 
