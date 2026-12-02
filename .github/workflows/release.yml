@@ -40,10 +40,9 @@ jobs:
                   fi
                   echo "TAG=$VERSION" >> "$GITHUB_ENV"
 
-            # Release lookups go through the API without "|| true", so an API
-            # failure stops the run instead of reading as "no release". A draft
-            # for this version is never removed automatically, because someone
-            # may have prepared it by hand.
+            # An API failure in a release lookup stops the run. A draft for this
+            # version is never removed automatically, because someone may have
+            # prepared it by hand.
             - name: Check for an existing release and tag
               run: |
                   releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | "\(.tag_name) \(.draft)"')
@@ -82,8 +81,8 @@ jobs:
                     exit 1
                   fi
                   if ! git ls-files --error-unmatch \
-                    build/editor.js build/editor.asset.php \
-                    build/lottie.js build/lottie.asset.php \
+                    build/editor.js build/editor.asset.php build/editor.css \
+                    build/lottie.js build/lottie.asset.php build/lottie.css \
                     build/media-view.js build/media-view.asset.php \
                     build/dotlottie-player.wasm build/dotlottie-player.asset.php > /dev/null 2>&1; then
                     echo "::error::$TAG has no committed build/ directory"
