@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lottie Lite
  * Description: Extends image blocks with support for Lottie Animations.
- * Version: __VERSION__
+ * Version: Pull Request #31 - Fix CI on ubuntu-latest and stop PR titles running as shell code
  * Author: Human Made Limited
  * Author URI: https://humanmade.com
  * License: GPL-2.0+
