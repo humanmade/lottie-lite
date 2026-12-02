@@ -9,7 +9,7 @@ The plugin uses GitHub Actions to automate version management, testing, and rele
 - **PR Preview**: Every pull request gets an interactive "Try it in Playground" button for easy testing
 - **Automated Testing**: Playwright tests run on every push using WordPress Playground
 - **Continuous Build**: Built assets are pushed to the `release` branch on every main branch update
-- **Release Automation**: When you create a GitHub release, the workflow automatically versions and packages the plugin
+- **Release Automation**: A manually run workflow versions the plugin, tags it once and publishes a GitHub release with the plugin ZIP
 
 ## PR Preview Workflow
 
@@ -43,12 +43,17 @@ This approach is simpler than artifact-based previews and leverages GitHub's nat
 
 ## Release Workflow
 
-When you create a GitHub release, the workflow automatically:
+Releases come from the `release.yml` workflow, which you run by hand from the Actions tab. Given a version such as `1.3.2`, it:
 
-1. Replaces `__VERSION__` placeholders in the plugin file with the actual version number
-2. Commits the versioned file back to the tag
-3. Creates a production-ready ZIP file excluding development files
-4. Uploads the ZIP as a release asset
+1. Checks the version format, and stops if that version is already released.
+2. Checks out `main` and writes the version into the `Version:` line of `lottie-lite.php`.
+3. Builds the plugin and creates `lottie-lite-1.3.2.zip`.
+4. Commits the versioned plugin file and the `build/` directory on a commit off `main`, and tags that commit as `1.3.2`.
+5. Publishes a GitHub release for the tag, with generated release notes and the ZIP attached.
+
+`main` keeps the `__VERSION__` placeholder. The release commit is only reachable from its tag.
+
+Tags are never moved, deleted or force-pushed. Packagist rejects a tag that changes after it is published, so each version is tagged exactly once.
 
 ## Prerequisites
 
@@ -56,13 +61,12 @@ Before creating a release:
 
 1. **Ensure `main` branch is ready**
    - All changes merged and reviewed
-   - Tests passing (Playwright tests run automatically on every PR/push)
-   - Build assets up to date (`npm run build`)
+   - Tests passing on `main` (Playwright tests run automatically on every PR and push)
    - PR preview button tested by reviewers
 
-2. **Version the release branch**
-   - The `build-and-release.yml` workflow automatically pushes built assets to the `release` branch on every push to `main`
-   - Verify the `release` branch has the latest built files
+2. **Check the release branch**
+   - The `build-and-release.yml` workflow pushes built assets to the `release` branch on every push to `main`
+   - This is separate from tagged releases, which carry their own `build/` directory
 
 ## Creating a Release
 
@@ -71,24 +75,16 @@ Before creating a release:
    - **Minor** (x.Y.0): New features, backwards compatible
    - **Patch** (x.y.Z): Bug fixes, backwards compatible
 
-2. **Create a GitHub Release**
-   - Go to [Releases](https://github.com/humanmade/lottie-lite/releases) in the repository
-   - Click "Draft a new release"
-   - Create a new tag following the format `vX.Y.Z` (e.g., `v1.3.0`)
-   - Target branch: `main`
-   - Fill in release title and description
-   - Click "Publish release"
+   Tags have no `v` prefix, for example `1.3.2`. A pre-release such as `1.4.0-beta.1` (alpha, beta or RC) is published as a GitHub pre-release.
 
-3. **Automated workflow runs**
-   - The `release.yml` workflow triggers automatically
-   - It will:
-     - Extract version from tag (e.g., `v1.3.0` → `1.3.0`)
-     - Replace `__VERSION__` in `lottie-lite.php` with `1.3.0`
-     - Commit changes and update the tag
-     - Create a clean ZIP archive
-     - Upload `lottie-lite-v1.3.0.zip` to the release
+2. **Run the Release workflow**
+   - Go to [Actions → Release](https://github.com/humanmade/lottie-lite/actions/workflows/release.yml)
+   - Click "Run workflow" and enter the version without a leading `v`
+   - Or from the command line: `gh workflow run release.yml -f version=1.3.2`
 
-4. **Verify the release**
+   The workflow always builds from `main`, whichever branch you pick in the form.
+
+3. **Verify the release**
    - Check the release page to confirm the ZIP file is attached
    - Download and inspect the ZIP to ensure:
      - Version in plugin header is correct
@@ -97,19 +93,14 @@ Before creating a release:
 
 ## What Gets Included in the ZIP
 
-The release ZIP includes:
-- `lottie-lite.php` (with version replaced)
-- `build/` directory (compiled JavaScript and CSS)
-- `assets/` directory
+The ZIP comes from `npm run plugin-zip`, which uses the default WordPress plugin file list. It includes:
+- `lottie-lite.php` (with the version filled in)
+- `build/` directory (compiled JavaScript and CSS, images and the dotLottie WASM file)
+- `README.md`
 
-The release ZIP **excludes**:
-- `.git/`, `.github/`
-- `node_modules/`
-- `src/` (source files)
-- `tests/` (test files)
-- `.wp-env/` (local WordPress environment)
-- Configuration files (`.gitignore`, `package.json`, `playwright.config.js`, etc.)
-- Documentation files (`README.md`, `CLAUDE.md`, `RELEASE.md`)
+Everything else is left out, including `src/`, `tests/`, `node_modules/`, `.github/` and configuration files.
+
+Composer installs from the tag instead. The tag holds the repository at the release commit, including `build/`. Files marked `export-ignore` in `.gitattributes` are left out of Composer's dist archives.
 
 ## Versioning Strategy
 
@@ -122,32 +113,21 @@ The plugin uses `__VERSION__` as a placeholder in the main plugin file:
  */
 ```
 
-This placeholder gets replaced with the actual version during the release workflow. This ensures:
-- Single source of truth (the Git tag)
+The release workflow replaces this placeholder on the release commit only. This ensures:
+- Single source of truth (the version entered when running the workflow, recorded once in the tag)
 - No manual version updates required
 - Consistent versioning across releases
 
 ## Troubleshooting
 
-**Workflow fails on "Commit version changes to tag"**
-- Ensure the workflow has `contents: write` permissions
-- Check if the tag format is correct (`vX.Y.Z`)
+**The workflow says the version "is already released"**
+- That version already has a tag and a release. Tags are never moved, so pick a new version.
 
-**ZIP file is missing built assets**
-- Ensure the `release` branch has the latest build
-- Run `npm run build` locally and push to `main` if needed
+**The workflow failed after it pushed the tag**
+- Run it again with the same version. It finds the tag without a release, builds from the tag and publishes the release.
 
-**Wrong version in ZIP file**
-- Verify the tag format matches `vX.Y.Z`
-- Check the workflow logs for version extraction
+**The workflow failed before it pushed the tag**
+- Nothing was published. Fix the problem on `main` and run it again.
 
-## Manual Release (Not Recommended)
-
-If automation fails, you can create a manual release:
-
-1. Checkout the tag: `git checkout vX.Y.Z`
-2. Replace `__VERSION__`: `sed -i 's/__VERSION__/X.Y.Z/g' lottie-lite.php`
-3. Create ZIP: Follow the rsync and zip commands from `.github/workflows/release.yml`
-4. Upload ZIP to the release manually
-
-However, this should only be used as a last resort. The automated workflow is the preferred method.
+**"Plugin header on main has no Version: __VERSION__ placeholder"**
+- The header line in `lottie-lite.php` on `main` must be exactly ` * Version: __VERSION__`.

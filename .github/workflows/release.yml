@@ -1,82 +1,127 @@
-name: Version and Release
+name: Release
+
+# Run from the Actions tab with a version such as 1.2.0. The workflow writes the
+# version into the plugin header on a commit off main, adds the built assets for
+# Composer, tags that commit once as 1.2.0, then publishes a GitHub release with
+# the plugin zip attached. The tag is never moved or force-pushed, so Packagist
+# sees each version exactly once.
+#
+# If the tag exists but its release doesn't (a run failed after the push),
+# running it again with the same version builds from the tag and publishes it.
 
 on:
-    release:
-        types: [created]
+    workflow_dispatch:
+        inputs:
+            version:
+                description: 'Version to release, without a leading "v" (for example 1.2.0 or 1.2.0-beta.1)'
+                required: true
+                type: string
+
+permissions:
+    contents: write
+
+concurrency:
+    group: release
+    cancel-in-progress: false
 
 jobs:
-    version-and-release:
-        name: Update Version and Create Release Asset
+    release:
+        name: Tag and publish
         runs-on: ubuntu-latest
-        permissions:
-            contents: write
-
+        env:
+            VERSION: ${{ inputs.version }}
+            GH_TOKEN: ${{ github.token }}
         steps:
-            - name: Checkout code at tag
-              uses: actions/checkout@v4
+            - name: Validate version
+              run: |
+                  if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|RC)\.[0-9]+)?$ ]]; then
+                    echo "::error::Version must look like 1.2.0 or 1.2.0-beta.1 (alpha, beta or RC), without a leading v. Got: $VERSION"
+                    exit 1
+                  fi
+                  echo "TAG=$VERSION" >> "$GITHUB_ENV"
+
+            - name: Check for an existing tag
+              run: |
+                  if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2> /dev/null; then
+                    if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+                      echo "::error::$TAG is already released. Tags are never moved, so pick a new version."
+                      exit 1
+                    fi
+                    echo "::notice::$TAG exists without a release. Publishing it from the existing tag."
+                    echo "RESUME=1" >> "$GITHUB_ENV"
+                  fi
+
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  ref: ${{ github.event.release.tag_name }}
-                  fetch-depth: 0
+                  ref: ${{ env.RESUME == '1' && env.TAG || 'main' }}
+
+            - name: Write version to the plugin header
+              if: env.RESUME != '1'
+              run: |
+                  if ! grep -q '^ \* Version: __VERSION__$' lottie-lite.php; then
+                    echo "::error::Plugin header on main has no Version: __VERSION__ placeholder"
+                    exit 1
+                  fi
+                  sed -i "s/^ \* Version: __VERSION__$/ * Version: $VERSION/" lottie-lite.php
+
+            - name: Check the tagged version
+              if: env.RESUME == '1'
+              run: |
+                  if ! grep -q "^ \* Version: $VERSION\$" lottie-lite.php; then
+                    echo "::error::Plugin header on $TAG is not Version: $VERSION"
+                    exit 1
+                  fi
 
             - name: Setup Node.js
-              uses: actions/setup-node@v4
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: 24
                   cache: 'npm'
 
             - name: Install dependencies
-              run: npm i
-
-            - name: Get version from tag
-              id: get_version
-              run: |
-                  # Extract version from tag (remove 'v' prefix if present)
-                  TAG_NAME="${{ github.event.release.tag_name }}"
-                  VERSION="${TAG_NAME#v}"
-
-                  echo "version=$VERSION" >> $GITHUB_OUTPUT
-                  echo "tag=$TAG_NAME" >> $GITHUB_OUTPUT
-                  echo "Version: $VERSION"
-                  echo "Tag: $TAG_NAME"
-
-            - name: Replace __VERSION__ in plugin file
-              run: |
-                  sed -i "s/__VERSION__/${{ steps.get_version.outputs.version }}/g" lottie-lite.php
-                  echo "Updated plugin header:"
-                  cat lottie-lite.php | grep "Version:"
+              run: npm ci
 
             - name: Build plugin
               run: npm run build
 
-            - name: Commit version and build changes to tag
-              run: |
-                  git config --local user.email "github-actions[bot]@users.noreply.github.com"
-                  git config --local user.name "github-actions[bot]"
-
-                  # Add the versioned file
-                  git add lottie-lite.php
-                  # Add built files to make them available to composer via Packagist
-                  git add -f build
-                  git commit -m "Update version to ${{ steps.get_version.outputs.version }}"
-
-                  # Delete the old tag and create a new one pointing to the new commit
-                  git tag -d "${{ steps.get_version.outputs.tag }}"
-                  git tag -a "${{ steps.get_version.outputs.tag }}" -m "Release ${{ steps.get_version.outputs.tag }}"
-
-                  # Force push the updated tag
-                  git push origin "${{ steps.get_version.outputs.tag }}" --force
-
-            - name: Create ZIP archive
+            - name: Build plugin zip
               run: |
                   npm run plugin-zip
-                  mv lottie-lite.zip "lottie-lite-${{ steps.get_version.outputs.tag }}.zip"
-                  echo "Created: lottie-lite-${{ steps.get_version.outputs.tag }}.zip"
+                  mv lottie-lite.zip "lottie-lite-$TAG.zip"
 
-            - name: Upload ZIP to release
-              uses: softprops/action-gh-release@v1
-              with:
-                  tag_name: ${{ github.event.release.tag_name }}
-                  files: |
-                      lottie-lite-${{ steps.get_version.outputs.tag }}.zip
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            # The release commit is reachable only from the tag; main keeps the
+            # placeholder. build/ is gitignored on main, but Composer installs the
+            # tag and needs it. The push has no --force, so it fails if the tag
+            # appeared since the check above.
+            - name: Commit and push the tag
+              if: env.RESUME != '1'
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add lottie-lite.php
+                  git add --force build
+                  git commit -m "Release $TAG"
+                  git tag -a "$TAG" -m "Release $TAG"
+                  git push origin "refs/tags/$TAG"
+
+            # Release tags sit on commits off main, so GitHub can't find the
+            # previous one by ancestry. The notes start from the latest stable
+            # release instead.
+            - name: Publish the release
+              run: |
+                  flags=()
+                  if [[ "$VERSION" == *-* ]]; then
+                    flags+=(--prerelease)
+                  fi
+                  prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+                    --json tagName --jq '.[0].tagName // empty')
+                  if [[ -n "$prev" ]]; then
+                    flags+=(--notes-start-tag "$prev")
+                  fi
+                  gh release create "$TAG" "lottie-lite-$TAG.zip" \
+                    --repo "$GITHUB_REPOSITORY" \
+                    --verify-tag \
+                    --title "$TAG" \
+                    --generate-notes \
+                    "${flags[@]}"
