@@ -124,7 +124,10 @@ The release workflow replaces this placeholder on the release commit only. This 
 - That version already has a tag and a release. Tags are never moved, so pick a new version.
 
 **The workflow failed after it pushed the tag**
-- Run it again with the same version. It finds the tag without a release, builds from the tag and publishes the release.
+- Run it again with the same version. It finds the tag without a release, and publishes the release from the tag's own files.
+
+**The workflow says "A draft release … exists"**
+- A run that stopped while publishing can leave a draft release. Check it, then publish it or delete it and run the workflow again. The workflow never deletes a draft itself, because someone may have prepared it by hand.
 
 **The workflow failed before it pushed the tag**
 - Nothing was published. Fix the problem on `main` and run it again.

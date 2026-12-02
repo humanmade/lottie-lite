@@ -40,19 +40,20 @@ jobs:
                   fi
                   echo "TAG=$VERSION" >> "$GITHUB_ENV"
 
-            # A draft release is left behind when a run stops part way through
-            # publishing. It holds no tag of its own, so it is removed and the
-            # release is published again.
+            # Release lookups go through the API without "|| true", so an API
+            # failure stops the run instead of reading as "no release". A draft
+            # for this version is never removed automatically, because someone
+            # may have prepared it by hand.
             - name: Check for an existing release and tag
               run: |
-                  draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2> /dev/null || true)
-                  if [[ "$draft" == "false" ]]; then
+                  releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | "\(.tag_name) \(.draft)"')
+                  if grep -qxF "$TAG false" <<< "$releases"; then
                     echo "::error::$TAG is already released. Tags are never moved, so pick a new version."
                     exit 1
                   fi
-                  if [[ "$draft" == "true" ]]; then
-                    echo "::notice::Removing the unfinished draft release for $TAG."
-                    gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+                  if grep -qxF "$TAG true" <<< "$releases"; then
+                    echo "::error::A draft release for $TAG exists. Publish it, or delete it and run this workflow again."
+                    exit 1
                   fi
                   if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2> /dev/null; then
                     echo "::notice::$TAG exists without a release. Publishing it from the existing tag."
@@ -80,7 +81,11 @@ jobs:
                     echo "::error::Plugin header on $TAG is not Version: $VERSION"
                     exit 1
                   fi
-                  if ! git ls-files --error-unmatch build/lottie.js build/dotlottie-player.wasm > /dev/null 2>&1; then
+                  if ! git ls-files --error-unmatch \
+                    build/editor.js build/editor.asset.php \
+                    build/lottie.js build/lottie.asset.php \
+                    build/media-view.js build/media-view.asset.php \
+                    build/dotlottie-player.wasm build/dotlottie-player.asset.php > /dev/null 2>&1; then
                     echo "::error::$TAG has no committed build/ directory"
                     exit 1
                   fi
@@ -121,19 +126,21 @@ jobs:
 
             # Release tags sit on commits off main, so GitHub can't find the
             # previous one by ancestry. The notes start from the highest stable
-            # release below this version instead.
+            # release below this version's numeric core instead.
             - name: Publish the release
               run: |
                   flags=()
                   if [[ "$VERSION" == *-* ]]; then
                     flags+=(--prerelease)
                   fi
+                  core="${VERSION%%-*}"
+                  stable=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                    --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
                   prev=$(
                     {
-                      gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
-                        --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true
-                      echo "$VERSION"
-                    } | sort -uV | grep -B1 -xF "$VERSION" | grep -vxF "$VERSION" || true
+                      grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$stable" || true
+                      echo "$core"
+                    } | sort -uV | grep -B1 -xF "$core" | grep -vxF "$core" || true
                   )
                   if [[ -n "$prev" ]]; then
                     flags+=(--notes-start-tag "$prev")
