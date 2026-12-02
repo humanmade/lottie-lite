@@ -82,7 +82,7 @@ Before creating a release:
    - Click "Run workflow" and enter the version without a leading `v`
    - Or from the command line: `gh workflow run release.yml -f version=1.3.2`
 
-   The workflow always builds from `main`, whichever branch you pick in the form.
+   The workflow builds from `main`, or from the existing tag when it resumes a failed release. Run it from `main` in the form, because the workflow file itself comes from the branch you pick.
 
 3. **Verify the release**
    - Check the release page to confirm the ZIP file is attached

@@ -35,18 +35,26 @@ jobs:
             - name: Validate version
               run: |
                   if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|RC)\.[0-9]+)?$ ]]; then
-                    echo "::error::Version must look like 1.2.0 or 1.2.0-beta.1 (alpha, beta or RC), without a leading v. Got: $VERSION"
+                    echo "::error::Version must look like 1.2.0 or 1.2.0-beta.1 (alpha, beta or RC), without a leading v."
                     exit 1
                   fi
                   echo "TAG=$VERSION" >> "$GITHUB_ENV"
 
-            - name: Check for an existing tag
+            # A draft release is left behind when a run stops part way through
+            # publishing. It holds no tag of its own, so it is removed and the
+            # release is published again.
+            - name: Check for an existing release and tag
               run: |
+                  draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2> /dev/null || true)
+                  if [[ "$draft" == "false" ]]; then
+                    echo "::error::$TAG is already released. Tags are never moved, so pick a new version."
+                    exit 1
+                  fi
+                  if [[ "$draft" == "true" ]]; then
+                    echo "::notice::Removing the unfinished draft release for $TAG."
+                    gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+                  fi
                   if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2> /dev/null; then
-                    if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-                      echo "::error::$TAG is already released. Tags are never moved, so pick a new version."
-                      exit 1
-                    fi
                     echo "::notice::$TAG exists without a release. Publishing it from the existing tag."
                     echo "RESUME=1" >> "$GITHUB_ENV"
                   fi
@@ -54,7 +62,7 @@ jobs:
             - name: Check out source
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
-                  ref: ${{ env.RESUME == '1' && env.TAG || 'main' }}
+                  ref: ${{ env.RESUME == '1' && format('refs/tags/{0}', env.TAG) || 'main' }}
 
             - name: Write version to the plugin header
               if: env.RESUME != '1'
@@ -68,8 +76,12 @@ jobs:
             - name: Check the tagged version
               if: env.RESUME == '1'
               run: |
-                  if ! grep -q "^ \* Version: $VERSION\$" lottie-lite.php; then
+                  if ! grep -qxF " * Version: $VERSION" lottie-lite.php; then
                     echo "::error::Plugin header on $TAG is not Version: $VERSION"
+                    exit 1
+                  fi
+                  if ! git ls-files --error-unmatch build/lottie.js build/dotlottie-player.wasm > /dev/null 2>&1; then
+                    echo "::error::$TAG has no committed build/ directory"
                     exit 1
                   fi
 
@@ -82,7 +94,9 @@ jobs:
             - name: Install dependencies
               run: npm ci
 
+            # When resuming, the tag already holds the build/ it was released with.
             - name: Build plugin
+              if: env.RESUME != '1'
               run: npm run build
 
             - name: Build plugin zip
@@ -106,16 +120,21 @@ jobs:
                   git push origin "refs/tags/$TAG"
 
             # Release tags sit on commits off main, so GitHub can't find the
-            # previous one by ancestry. The notes start from the latest stable
-            # release instead.
+            # previous one by ancestry. The notes start from the highest stable
+            # release below this version instead.
             - name: Publish the release
               run: |
                   flags=()
                   if [[ "$VERSION" == *-* ]]; then
                     flags+=(--prerelease)
                   fi
-                  prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
-                    --json tagName --jq '.[0].tagName // empty')
+                  prev=$(
+                    {
+                      gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+                        --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true
+                      echo "$VERSION"
+                    } | sort -uV | grep -B1 -xF "$VERSION" | grep -vxF "$VERSION" || true
+                  )
                   if [[ -n "$prev" ]]; then
                     flags+=(--notes-start-tag "$prev")
                   fi
