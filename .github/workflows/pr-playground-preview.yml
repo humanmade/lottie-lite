@@ -10,6 +10,8 @@ permissions:
 
 jobs:
     build-and-preview:
+        # Fork PRs get a read-only token, so they can't push the built branch or edit the description.
+        if: github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
@@ -25,9 +27,13 @@ jobs:
               run: npm i
 
             - name: Replace version with PR info
+              env:
+                  PR_NUMBER: ${{ github.event.pull_request.number }}
+                  PR_TITLE: ${{ github.event.pull_request.title }}
               run: |
-                  # Create PR version string
-                  PR_VERSION="Pull Request #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+                  # Keep only characters that are safe in the sed replacement and the PHP header comment.
+                  SAFE_TITLE=$(printf '%s' "$PR_TITLE" | tr -cd '[:alnum:] ._#()-')
+                  PR_VERSION="Pull Request #${PR_NUMBER} - ${SAFE_TITLE}"
 
                   # Replace __VERSION__ in plugin file
                   sed -i "s/__VERSION__/$PR_VERSION/g" lottie-lite.php
