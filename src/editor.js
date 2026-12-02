@@ -1,3 +1,5 @@
+import './utils/wasm';
+
 import { useCallback, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {

@@ -1,5 +1,6 @@
 /* eslint object-shorthand: "off", no-unused-expressions: "off" */
 
+import './utils/wasm';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
 
 const AttachmentView = wp.media.view.Attachment.Library;
