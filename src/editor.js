@@ -9,9 +9,9 @@ import {
 	Button,
 	PanelBody,
 	PanelRow,
+	RangeControl,
 	SelectControl,
 	ToggleControl,
-	RangeControl,
 } from '@wordpress/components';
 import { addFilter } from '@wordpress/hooks';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
@@ -83,6 +83,7 @@ function LottieAnimationPanel( BlockEdit ) {
 						initialOpen={ !! lottie?.breakpoints?.length }
 						icon={
 							<img
+								alt={ __( 'Lottie Logo', 'lottie-lite' ) }
 								src={ LottieLogo }
 								style={ { width: '1.1em', height: '1.1em' } }
 							/>
@@ -110,6 +111,55 @@ function LottieAnimationPanel( BlockEdit ) {
 									lottie: { ...lottie, trigger: value },
 								} )
 							}
+						/>
+						<SelectControl
+							label={ __(
+								'Reduced motion fallback',
+								'lottie-lite'
+							) }
+							value={ lottie?.reducedMotionFallback || 'hide' }
+							options={ [
+								{
+									label: __(
+										'No change (always show animation)',
+										'lottie-lite'
+									),
+									value: 'no-change',
+								},
+								{
+									label: __(
+										'Show first frame (static)',
+										'lottie-lite'
+									),
+									value: 'show-first-frame',
+								},
+								{
+									label: __(
+										'Show last frame (static)',
+										'lottie-lite'
+									),
+									value: 'show-last-frame',
+								},
+								{
+									label: __(
+										'Hide animation (show image only)',
+										'lottie-lite'
+									),
+									value: 'hide',
+								},
+							] }
+							onChange={ ( value ) =>
+								setAttributes( {
+									lottie: {
+										...lottie,
+										reducedMotionFallback: value,
+									},
+								} )
+							}
+							help={ __(
+								'Fallback for users with "prefers-reduced-motion" enabled.',
+								'lottie-lite'
+							) }
 						/>
 						<ToggleControl
 							label={ __( 'Overlay', 'lottie-lite' ) }
@@ -185,8 +235,12 @@ function LottieAnimationPanel( BlockEdit ) {
 									className="lottie-lite__panel"
 								>
 									<PanelRow>
-										<label className="lottie-lite__label">
+										<label
+											className="lottie-lite__label"
+											htmlFor={ `lottie-lite-bp-${ index }` }
+										>
 											{ sprintf(
+												/* translators: %d replaced with current input number value */
 												__(
 													'Breakpoint: Above %dpx',
 													'lottie-lite'
@@ -198,6 +252,7 @@ function LottieAnimationPanel( BlockEdit ) {
 											variant="tertiary"
 											icon="trash"
 											iconSize={ 14 }
+											id={ `lottie-lite-bp-${ index }` }
 											title={ __(
 												'Remove Breakpoint',
 												'lottie-lite'
@@ -375,6 +430,18 @@ function addAttribute( settings ) {
 					loop: {
 						type: 'bool',
 						default: true,
+					},
+					reducedMotionFallback: {
+						type: 'string',
+						enum: [
+							'no-change',
+							'show-first-frame',
+							'show-last-frame',
+							'hide',
+						],
+						default: 'hide',
+						description:
+							'Fallback for prefers-reduced-motion users',
 					},
 				},
 			},
