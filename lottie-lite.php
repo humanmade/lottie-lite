@@ -131,12 +131,12 @@ add_filter( 'render_block', static function( string $block_content, array $block
  * @return array Updated list of allowed mime types.
  */
 add_filter( 'upload_mimes', function( $mime_types ) {
-	$mime_types['json'] = 'text/plain'; // This is needed to allow uploading the file type.
+	$mime_types['json'] = 'application/json'; // This is needed to allow uploading the file type.
 	$mime_types['lottie'] = 'application/zip';
 	return $mime_types;
 } );
 add_filter( 'mime_types', function( $mime_types ) {
-	$mime_types['json'] = 'text/plain';
+	$mime_types['json'] = 'application/json';
 	$mime_types['lottie'] = 'application/zip';
 	return $mime_types;
 } );
@@ -145,6 +145,39 @@ add_filter( 'ext2type', function( $types ) {
 	$types['code'][] = 'json';
 	return $types;
 } );
+
+/**
+ * Accepts .json uploads that fileinfo detects as text/plain.
+ *
+ * Core only accepts a text/plain detection for a few text types, so it rejects these uploads otherwise.
+ *
+ * @param array         $data      Values for the extension, mime type, and corrected filename.
+ * @param string        $file      Full path to the file.
+ * @param string        $filename  The name of the file.
+ * @param string[]|null $mimes     Array of mime types keyed by their file extension regex, or null.
+ * @param string|false  $real_mime The type fileinfo detected, or false if it could not be determined.
+ * @return array Values for the extension, mime type, and corrected filename.
+ */
+add_filter( 'wp_check_filetype_and_ext', function( $data, $file, $filename, $mimes, $real_mime ) {
+	if ( ! empty( $data['type'] ) || $real_mime !== 'text/plain' ) {
+		return $data;
+	}
+
+	$filetype = wp_check_filetype( $filename, $mimes );
+
+	if (
+		strtolower( (string) $filetype['ext'] ) !== 'json'
+		|| $filetype['type'] !== 'application/json'
+		|| ! in_array( $filetype['type'], get_allowed_mime_types(), true )
+	) {
+		return $data;
+	}
+
+	$data['ext'] = $filetype['ext'];
+	$data['type'] = $filetype['type'];
+
+	return $data;
+}, PHP_INT_MIN, 5 );
 
 /**
  * Filters the attachment data prepared for JavaScript.
@@ -189,7 +222,7 @@ add_filter( 'wp_generate_attachment_metadata', function( array $metadata, int $a
 			$metadata['height'] = absint( $json_data->h );
 		}
 
-		// Ensure correct mime type is set after our text/plain hack.
+		// Store JSON attachments as application/json, whatever type the upload reported.
 		wp_update_post( [
 			'ID' => $attachment_id,
 			'post_mime_type' => 'application/json',
