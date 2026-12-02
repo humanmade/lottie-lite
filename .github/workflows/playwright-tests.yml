@@ -97,7 +97,8 @@ jobs:
 
             - name: Comment PR with test results
               uses: daun/playwright-report-comment@v3
-              if: always() && github.event_name == 'pull_request'
+              # Fork PRs get a read-only token, so they can't post the comment.
+              if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
               with:
                   report-file: test-results/results.json
 
