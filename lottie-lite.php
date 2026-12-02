@@ -14,6 +14,30 @@ namespace LottieLite;
 
 use WP_HTML_Tag_Processor;
 
+/**
+ * Gets the URL of the self-hosted dotLottie WASM file.
+ *
+ * Returning an empty string from the `lottie_lite_wasm_url` filter keeps dotLottie's default CDN URL.
+ */
+function get_wasm_url() : string {
+	$asset = require __DIR__ . '/build/dotlottie-player.asset.php';
+	$url = add_query_arg( 'ver', $asset['version'], plugins_url( 'build/dotlottie-player.wasm', __FILE__ ) );
+	$url = apply_filters( 'lottie_lite_wasm_url', $url );
+
+	return is_string( $url ) ? $url : '';
+}
+
+/**
+ * Adds an inline script before the handle that tells it where to load the WASM file from.
+ */
+function add_wasm_url( string $handle ) : void {
+	wp_add_inline_script(
+		$handle,
+		sprintf( 'window.lottieLiteWasmUrl = %s;', wp_json_encode( get_wasm_url() ) ),
+		'before'
+	);
+}
+
 add_action( 'enqueue_block_editor_assets', function() : void {
 	$asset = require __DIR__ . '/build/editor.asset.php';
 	wp_enqueue_script(
@@ -28,6 +52,7 @@ add_action( 'enqueue_block_editor_assets', function() : void {
 		[],
 		$asset['version']
 	);
+	add_wasm_url( 'lottie-lite-admin' );
 } );
 
 add_action( 'wp_enqueue_media', function() : void {
@@ -38,6 +63,7 @@ add_action( 'wp_enqueue_media', function() : void {
 		array_merge( [ 'media-views' ], $asset['dependencies'] ),
 		$asset['version'],
 	);
+	add_wasm_url( 'lottie-lite-media-view' );
 } );
 
 add_action( 'wp_enqueue_scripts', function() : void {
@@ -52,6 +78,7 @@ add_action( 'wp_enqueue_scripts', function() : void {
 			'in_footer' => true,
 		]
 	);
+	add_wasm_url( 'lottie-lite' );
 } );
 
 add_action( 'init', function () {
@@ -131,12 +158,12 @@ add_filter( 'render_block', static function( string $block_content, array $block
  * @return array Updated list of allowed mime types.
  */
 add_filter( 'upload_mimes', function( $mime_types ) {
-	$mime_types['json'] = 'text/plain'; // This is needed to allow uploading the file type.
+	$mime_types['json'] = 'application/json'; // This is needed to allow uploading the file type.
 	$mime_types['lottie'] = 'application/zip';
 	return $mime_types;
 } );
 add_filter( 'mime_types', function( $mime_types ) {
-	$mime_types['json'] = 'text/plain';
+	$mime_types['json'] = 'application/json';
 	$mime_types['lottie'] = 'application/zip';
 	return $mime_types;
 } );
@@ -145,6 +172,39 @@ add_filter( 'ext2type', function( $types ) {
 	$types['code'][] = 'json';
 	return $types;
 } );
+
+/**
+ * Accepts .json uploads that fileinfo detects as text/plain.
+ *
+ * Core only accepts a text/plain detection for a few text types, so it rejects these uploads otherwise.
+ *
+ * @param array         $data      Values for the extension, mime type, and corrected filename.
+ * @param string        $file      Full path to the file.
+ * @param string        $filename  The name of the file.
+ * @param string[]|null $mimes     Array of mime types keyed by their file extension regex, or null.
+ * @param string|false  $real_mime The type fileinfo detected, or false if it could not be determined.
+ * @return array Values for the extension, mime type, and corrected filename.
+ */
+add_filter( 'wp_check_filetype_and_ext', function( $data, $file, $filename, $mimes, $real_mime ) {
+	if ( ! empty( $data['type'] ) || $real_mime !== 'text/plain' ) {
+		return $data;
+	}
+
+	$filetype = wp_check_filetype( $filename, $mimes );
+
+	if (
+		strtolower( (string) $filetype['ext'] ) !== 'json'
+		|| $filetype['type'] !== 'application/json'
+		|| ! in_array( $filetype['type'], get_allowed_mime_types(), true )
+	) {
+		return $data;
+	}
+
+	$data['ext'] = $filetype['ext'];
+	$data['type'] = $filetype['type'];
+
+	return $data;
+}, PHP_INT_MIN, 5 );
 
 /**
  * Filters the attachment data prepared for JavaScript.
@@ -189,7 +249,7 @@ add_filter( 'wp_generate_attachment_metadata', function( array $metadata, int $a
 			$metadata['height'] = absint( $json_data->h );
 		}
 
-		// Ensure correct mime type is set after our text/plain hack.
+		// Store JSON attachments as application/json, whatever type the upload reported.
 		wp_update_post( [
 			'ID' => $attachment_id,
 			'post_mime_type' => 'application/json',

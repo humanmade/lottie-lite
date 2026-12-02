@@ -1,5 +1,6 @@
 /* global IntersectionObserver, requestAnimationFrame */
 
+import './utils/wasm';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
 
 import './lottie.css';
