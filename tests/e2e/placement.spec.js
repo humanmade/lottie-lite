@@ -252,7 +252,7 @@ test.describe( 'Animation placement', () => {
 	test( 'canvas follows the image when the viewport shrinks', async ( {
 		page,
 	} ) => {
-		await page.goto( links[ 'image-small' ] );
+		await page.goto( links[ 'image-replace' ] );
 		await waitForPlayers( page );
 		const before = await layout( page );
 		expectSameBox( before.canvas, before.img );
@@ -261,8 +261,11 @@ test.describe( 'Animation placement', () => {
 		await expect
 			.poll( async () => {
 				const { canvas, img } = await layout( page );
-				return [ 'x', 'y', 'width', 'height' ].every(
-					( key ) => Math.abs( canvas[ key ] - img[ key ] ) <= 2
+				return (
+					img.width < before.img.width &&
+					[ 'x', 'y', 'width', 'height' ].every(
+						( key ) => Math.abs( canvas[ key ] - img[ key ] ) <= 2
+					)
 				);
 			} )
 			.toBe( true );
