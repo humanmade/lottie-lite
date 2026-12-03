@@ -1,0 +1,221 @@
+const { test, expect } = require( '@playwright/test' );
+const {
+	blockMarkup,
+	centrePixel,
+	colourAnimation,
+	createPosts,
+	lottieAttribute,
+	waitForPlayers,
+} = require( './utils/lottie' );
+
+const SIZE = { width: 1200, height: 900 };
+
+/**
+ * Image block markup with the given Lottie settings.
+ *
+ * @param {Object} options Lottie settings that override the defaults.
+ * @return {string} Block markup.
+ */
+function imageBlock( options ) {
+	return blockMarkup(
+		'image',
+		lottieAttribute(
+			colourAnimation( SIZE.width, SIZE.height ),
+			options,
+			SIZE
+		),
+		SIZE
+	);
+}
+
+/**
+ * Reads a property of the first block's player.
+ *
+ * @param {import('@playwright/test').Page} page     Page with a Lottie block.
+ * @param {string}                          property Player property name.
+ * @return {Promise<*>} Property value.
+ */
+function player( page, property ) {
+	return page.evaluate(
+		( name ) => document.querySelector( '[data-lottie]' ).lottie[ name ],
+		property
+	);
+}
+
+const posts = {
+	autoplay: imageBlock( {} ),
+	click: imageBlock( { trigger: 'click' } ),
+	hover: imageBlock( { trigger: 'hover' } ),
+	once: imageBlock( { loop: false } ),
+	bounce: imageBlock( { bounce: true } ),
+	'reduced-hide': imageBlock( {} ),
+	'reduced-no-change': imageBlock( { reducedMotionFallback: 'no-change' } ),
+	'reduced-first': imageBlock( {
+		reducedMotionFallback: 'show-first-frame',
+	} ),
+	'reduced-last': imageBlock( { reducedMotionFallback: 'show-last-frame' } ),
+};
+
+let links;
+
+test.beforeAll( async ( { browser }, testInfo ) => {
+	links = await createPosts( browser, testInfo.project.use.baseURL, posts );
+} );
+
+test.describe( 'Playback settings', () => {
+	test.use( { viewport: { width: 1280, height: 900 } } );
+
+	test( 'plays on its own without a trigger', async ( { page } ) => {
+		await page.goto( links.autoplay );
+		await waitForPlayers( page );
+		await expect.poll( () => player( page, 'isPlaying' ) ).toBe( true );
+		expect( await player( page, 'loop' ) ).toBe( true );
+	} );
+
+	test( 'click trigger waits for a click', async ( { page } ) => {
+		await page.goto( links.click );
+		await waitForPlayers( page );
+		await page.waitForTimeout( 500 );
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+
+		await page.locator( '[data-lottie] canvas' ).click();
+		await expect.poll( () => player( page, 'isPlaying' ) ).toBe( true );
+	} );
+
+	test( 'hover trigger plays forward on enter and reverse on leave', async ( {
+		page,
+	} ) => {
+		await page.goto( links.hover );
+		await waitForPlayers( page );
+		await page.waitForTimeout( 500 );
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+		expect( await player( page, 'currentFrame' ) ).toBe( 0 );
+
+		const canvas = page.locator( '[data-lottie] canvas' );
+		await canvas.hover();
+		await expect.poll( () => player( page, 'isPlaying' ) ).toBe( true );
+		expect( await player( page, 'mode' ) ).toBe( 'forward' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeGreaterThan( 0 );
+
+		// Let the forward pass finish, then leave: it plays back towards frame 0.
+		await expect
+			.poll( () => player( page, 'isPlaying' ), { timeout: 5000 } )
+			.toBe( false );
+		const leftAt = await player( page, 'currentFrame' );
+		await page.mouse.move( 1, 1 );
+		await expect.poll( () => player( page, 'mode' ) ).toBe( 'reverse' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeLessThan( leftAt - 5 );
+
+		const reenteredAt = await player( page, 'currentFrame' );
+		await canvas.hover();
+		await expect.poll( () => player( page, 'mode' ) ).toBe( 'forward' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeGreaterThan( reenteredAt );
+	} );
+
+	test( 'loop off stops on the last frame after one play', async ( {
+		page,
+	} ) => {
+		await page.goto( links.once );
+		await waitForPlayers( page );
+		expect( await player( page, 'loop' ) ).toBe( false );
+		// The animation lasts one second.
+		await expect
+			.poll( () => player( page, 'isPlaying' ), { timeout: 5000 } )
+			.toBe( false );
+		const total = await player( page, 'totalFrames' );
+		expect( await player( page, 'currentFrame' ) ).toBeGreaterThanOrEqual(
+			total - 2
+		);
+	} );
+
+	test( 'bounce plays back and forth', async ( { page } ) => {
+		await page.goto( links.bounce );
+		await waitForPlayers( page );
+		expect( await player( page, 'mode' ) ).toBe( 'bounce' );
+
+		// Sample frames over three seconds: they should rise and also fall.
+		const frames = await page.evaluate(
+			() =>
+				new Promise( ( resolve ) => {
+					const lottie =
+						document.querySelector( '[data-lottie]' ).lottie;
+					const samples = [];
+					const timer = setInterval( () => {
+						samples.push( lottie.currentFrame );
+						if ( samples.length === 60 ) {
+							clearInterval( timer );
+							resolve( samples );
+						}
+					}, 50 );
+				} )
+		);
+		const steps = frames
+			.slice( 1 )
+			.map( ( frame, i ) => frame - frames[ i ] );
+		expect( steps.some( ( step ) => step > 0 ) ).toBe( true );
+		// A loop wrapping back to frame 0 is one big drop; bounce steps back gradually.
+		expect( steps.some( ( step ) => step < 0 && step > -10 ) ).toBe( true );
+	} );
+} );
+
+test.describe( 'Reduced motion', () => {
+	test.use( { viewport: { width: 1280, height: 900 } } );
+
+	test.beforeEach( async ( { page } ) => {
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+	} );
+
+	test( 'hides the animation by default', async ( { page } ) => {
+		await page.goto( links[ 'reduced-hide' ] );
+		const block = page.locator( '[data-lottie]' );
+		await expect( block ).not.toHaveClass( /lottie-img-hidden/ );
+		await expect( block.locator( 'img' ) ).toHaveCSS(
+			'visibility',
+			'visible'
+		);
+		await expect( block.locator( 'canvas' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'no-change plays as normal', async ( { page } ) => {
+		await page.goto( links[ 'reduced-no-change' ] );
+		await waitForPlayers( page );
+		await expect.poll( () => player( page, 'isPlaying' ) ).toBe( true );
+	} );
+
+	for ( const [ name, colour ] of [
+		[ 'reduced-first', 'red' ],
+		[ 'reduced-last', 'blue' ],
+	] ) {
+		const frame = name === 'reduced-first' ? 'first' : 'last';
+		test( `show-${ frame }-frame shows a still of the ${ frame } frame`, async ( {
+			page,
+		} ) => {
+			await page.goto( links[ name ] );
+			const block = page.locator( '[data-lottie]' );
+			await expect( block ).toHaveClass( /lottie-img-hidden/ );
+			await expect( block ).toHaveClass(
+				/lottie-lite-reduced-motion-container/
+			);
+			const colourName = async () => {
+				const [ r, , b, a ] = await centrePixel( page );
+				if ( a < 200 ) {
+					return 'blank';
+				}
+				if ( r > 200 && b < 60 ) {
+					return 'red';
+				}
+				return b > 200 && r < 60 ? 'blue' : `rgb(${ r }, ${ b })`;
+			};
+			await expect.poll( colourName ).toBe( colour );
+			// It stays on that frame.
+			await page.waitForTimeout( 1500 );
+			expect( await colourName() ).toBe( colour );
+		} );
+	}
+} );
