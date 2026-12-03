@@ -5,6 +5,12 @@ const { test, expect } = require( '@playwright/test' );
 const fixtures = [
 	{ name: 'colour-v1.lottie', width: 640, height: 360 },
 	{ name: 'colour-v2.lottie', width: 360, height: 640 },
+	// Found by its path when there is no manifest.
+	{ name: 'no-manifest.lottie', width: 500, height: 300 },
+	// A manifest with the wrong shape and an unsafe id falls back to the path.
+	{ name: 'bad-manifest.lottie', width: 300, height: 500 },
+	// The manifest's initial animation, not the first one listed.
+	{ name: 'default-animation.lottie', width: 800, height: 600 },
 ];
 
 test.describe( 'Lottie upload', () => {

@@ -231,7 +231,7 @@ add_filter( 'wp_prepare_attachment_for_js', function( array $response, \WP_Post 
 /**
  * Reads the width and height of the animation inside a .lottie (dotLottie) file.
  *
- * The file is a ZIP archive. The animation is found through the manifest, or by its path in the archive.
+ * The file is a ZIP archive. The default animation is found through the manifest, or failing that the first animation in the archive is used.
  *
  * @param string $file Full path to the .lottie file.
  * @return int[]|null The width and height, or null if they can't be read.
@@ -243,61 +243,104 @@ function get_dotlottie_size( string $file ) : ?array {
 
 	$zip = new \ZipArchive();
 
-	if ( $zip->open( $file ) !== true ) {
-		return null;
-	}
-
-	$max_size = 10 * MB_IN_BYTES;
-
-	$read_json = function( string $name ) use ( $zip, $max_size ) {
-		$stat = $zip->statName( $name );
-
-		if ( ! is_array( $stat ) || $stat['size'] > $max_size ) {
+	try {
+		if ( $zip->open( $file ) !== true ) {
 			return null;
 		}
 
-		$content = $zip->getFromName( $name, $max_size );
+		try {
+			$animation = read_zip_json( $zip, get_dotlottie_animation_path( $zip ) );
+		} finally {
+			$zip->close();
+		}
+	} catch ( \Throwable $e ) {
+		return null;
+	}
 
-		return is_string( $content ) ? json_decode( $content ) : null;
-	};
+	if ( ! is_object( $animation ) || ! isset( $animation->w, $animation->h ) ) {
+		return null;
+	}
 
-	$names = [];
-	$manifest = $read_json( 'manifest.json' );
-	$id = is_object( $manifest ) && ! empty( $manifest->animations[0]->id ) ? $manifest->animations[0]->id : null;
+	$size = [];
 
-	if ( is_string( $id ) && strpos( $id, '/' ) === false && strpos( $id, '..' ) === false ) {
-		$names = [ "animations/{$id}.json", "a/{$id}.json" ];
+	foreach ( [ $animation->w, $animation->h ] as $value ) {
+		$value = is_numeric( $value ) ? (float) $value : 0;
+
+		if ( ! ( $value >= 1 && $value <= 100000 ) ) {
+			return null;
+		}
+
+		$size[] = (int) round( $value );
+	}
+
+	return $size;
+}
+
+/**
+ * Finds the path of the default animation in an open dotLottie archive.
+ *
+ * @param \ZipArchive $zip Open archive.
+ * @return string|null Path inside the archive, or null if there is no animation.
+ */
+function get_dotlottie_animation_path( \ZipArchive $zip ) : ?string {
+	$manifest = read_zip_json( $zip, 'manifest.json' );
+	$ids = [];
+
+	if ( is_object( $manifest ) ) {
+		// dotLottie v2 and v1 name the default animation; otherwise take the first one listed.
+		$ids[] = $manifest->initial->animation ?? null;
+		$ids[] = $manifest->activeAnimationId ?? null;
+
+		if ( is_array( $manifest->animations ?? null ) && is_object( $manifest->animations[0] ?? null ) ) {
+			$ids[] = $manifest->animations[0]->id ?? null;
+		}
+	}
+
+	foreach ( $ids as $id ) {
+		if ( ! is_string( $id ) || ! preg_match( '/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/', $id ) ) {
+			continue;
+		}
+
+		foreach ( [ "a/{$id}.json", "animations/{$id}.json" ] as $path ) {
+			if ( $zip->locateName( $path ) !== false ) {
+				return $path;
+			}
+		}
 	}
 
 	for ( $i = 0; $i < $zip->numFiles; $i++ ) {
-		$name = $zip->getNameIndex( $i );
+		$path = $zip->getNameIndex( $i );
 
-		if ( is_string( $name ) && preg_match( '#^(animations|a)/[^/]+\.json$#', $name ) ) {
-			$names[] = $name;
+		if ( is_string( $path ) && preg_match( '#^(animations|a)/[^/]+\.json$#', $path ) ) {
+			return $path;
 		}
 	}
 
-	$size = null;
+	return null;
+}
 
-	foreach ( $names as $name ) {
-		$animation = $read_json( $name );
-
-		if (
-			is_object( $animation )
-			&& isset( $animation->w, $animation->h )
-			&& is_numeric( $animation->w )
-			&& is_numeric( $animation->h )
-			&& $animation->w > 0
-			&& $animation->h > 0
-		) {
-			$size = [ absint( $animation->w ), absint( $animation->h ) ];
-			break;
-		}
+/**
+ * Decodes a JSON file from an open archive, if it is no larger than 2 MB.
+ *
+ * @param \ZipArchive $zip  Open archive.
+ * @param string|null $path Path inside the archive.
+ * @return mixed The decoded JSON, or null.
+ */
+function read_zip_json( \ZipArchive $zip, ?string $path ) {
+	if ( $path === null ) {
+		return null;
 	}
 
-	$zip->close();
+	$stat = $zip->statName( $path );
 
-	return $size;
+	if ( ! is_array( $stat ) || $stat['size'] < 1 || $stat['size'] > 2 * MB_IN_BYTES ) {
+		return null;
+	}
+
+	// A corrupt entry raises a warning on some PHP versions; it is treated as unreadable.
+	$content = @$zip->getFromName( $path, $stat['size'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+	return is_string( $content ) ? json_decode( $content ) : null;
 }
 
 /**
