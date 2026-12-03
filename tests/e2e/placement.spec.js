@@ -35,10 +35,15 @@ function layout( page ) {
 					x: imgBox.x + imgBox.width / 2,
 					y: imgBox.y + imgBox.height / 2,
 			  };
-		const stack = document
-			.elementsFromPoint( probe.x, probe.y )
+		const elements = document.elementsFromPoint( probe.x, probe.y );
+		const top = elements[ 0 ].tagName.toLowerCase();
+		const overlayIndex = elements.findIndex( ( el ) =>
+			el.classList.contains( 'wp-block-cover__background' )
+		);
+		const stack = elements
 			.map( ( el ) => el.tagName.toLowerCase() )
 			.filter( ( tag ) => tag === 'canvas' || tag === 'img' );
+		const canvasIndex = elements.indexOf( canvas );
 		const link = block.querySelector( 'a' );
 		let linkOnTop = null;
 		if ( link ) {
@@ -56,7 +61,10 @@ function layout( page ) {
 			canvas: box( canvas ),
 			imgVisibility: window.getComputedStyle( img ).visibility,
 			canvasOpacity: window.getComputedStyle( canvas ).opacity,
+			top,
 			stack,
+			overlayAboveCanvas:
+				overlayIndex !== -1 && overlayIndex < canvasIndex,
 			linkOnTop,
 		};
 	} );
@@ -103,6 +111,16 @@ test.describe( 'Animation placement', () => {
 		),
 		SMALL
 	);
+	contents[ 'cover-dim' ] = blockMarkup(
+		'cover',
+		lottieAttribute(
+			colourAnimation( LARGE.width, LARGE.height ),
+			{},
+			LARGE
+		),
+		LARGE,
+		{ dim: 50 }
+	);
 	contents[ 'image-no-size' ] = blockMarkup(
 		'image',
 		lottieAttribute( colourAnimation( LARGE.width, LARGE.height ) ),
@@ -137,6 +155,8 @@ test.describe( 'Animation placement', () => {
 					expect( result.linkOnTop ).toBe( true );
 				} else {
 					expectSameBox( result.canvas, result.img );
+					// Nothing covers the animation.
+					expect( result.top ).toBe( 'canvas' );
 				}
 				expect( result.stack.indexOf( 'canvas' ) ).toBe( 0 );
 				if ( mode === 'overlay' ) {
@@ -154,6 +174,16 @@ test.describe( 'Animation placement', () => {
 		await waitForPlayers( page );
 		const result = await layout( page );
 		expectSameBox( result.canvas, result.img );
+	} );
+
+	// Known bug: the canvas is added after the overlay and paints above it, so
+	// the cover's overlay colour does not tint the animation.
+	test( 'cover overlay tints the animation', async ( { page } ) => {
+		test.fail();
+		await page.goto( links[ 'cover-dim' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expect( result.overlayAboveCanvas ).toBe( true );
 	} );
 
 	// Known bug: the plugin stores no width or height for .lottie uploads, and

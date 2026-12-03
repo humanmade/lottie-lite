@@ -110,13 +110,15 @@ function lottieAttribute( src, options = {}, size = null ) {
  * @param {Object} size        Image size.
  * @param {number} size.width  Image width.
  * @param {number} size.height Image height.
- * @return {string} Serialized block markup.
+ * @param {Object} cover       Cover block options.
+ * @param {number} cover.dim   Overlay opacity, 0 to 100.
+ * @return {string} Serialized block markup, in the element order the WordPress 6.8+ editor saves.
  */
-function blockMarkup( type, lottie, { width, height } ) {
+function blockMarkup( type, lottie, { width, height }, { dim = 0 } = {} ) {
 	const img = placeholderImage( width, height );
 	const attrs = JSON.stringify( lottie );
 	if ( type === 'cover' ) {
-		return `<!-- wp:cover {"url":"${ img }","dimRatio":0,"minHeight":400,"lottie":${ attrs }} --><div class="wp-block-cover" style="min-height:400px"><span aria-hidden="true" class="wp-block-cover__background has-background-dim-0 has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="${ img }" data-object-fit="cover"/><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p><a href="#cover-link">Cover link</a></p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->`;
+		return `<!-- wp:cover {"url":"${ img }","dimRatio":${ dim },"minHeight":400,"lottie":${ attrs }} --><div class="wp-block-cover" style="min-height:400px"><img class="wp-block-cover__image-background" alt="" src="${ img }" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim-${ dim } has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p><a href="#cover-link">Cover link</a></p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->`;
 	}
 	if ( type === 'media-text' ) {
 		return `<!-- wp:media-text {"mediaType":"image","lottie":${ attrs }} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="${ img }" width="${ width }" height="${ height }" alt=""/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Media and text</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->`;
@@ -159,10 +161,13 @@ async function createPosts( browser, baseURL, contents ) {
  */
 async function waitForPlayers( page ) {
 	await page.waitForFunction(
-		() =>
-			[ ...document.querySelectorAll( '[data-lottie]' ) ].every(
-				( el ) => el.lottie?.isLoaded
-			),
+		() => {
+			const blocks = [ ...document.querySelectorAll( '[data-lottie]' ) ];
+			return (
+				blocks.length > 0 &&
+				blocks.every( ( el ) => el.lottie?.isLoaded )
+			);
+		},
 		null,
 		{ polling: 250 }
 	);

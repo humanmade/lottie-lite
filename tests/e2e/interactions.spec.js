@@ -89,16 +89,26 @@ test.describe( 'Playback settings', () => {
 		await waitForPlayers( page );
 		await page.waitForTimeout( 500 );
 		expect( await player( page, 'isPlaying' ) ).toBe( false );
+		expect( await player( page, 'currentFrame' ) ).toBe( 0 );
 
-		await page.locator( '[data-lottie] canvas' ).hover();
+		const canvas = page.locator( '[data-lottie] canvas' );
+		await canvas.hover();
 		await expect.poll( () => player( page, 'isPlaying' ) ).toBe( true );
 		expect( await player( page, 'mode' ) ).toBe( 'forward' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeGreaterThan( 0 );
 
 		await page.mouse.move( 1, 1 );
 		await expect.poll( () => player( page, 'mode' ) ).toBe( 'reverse' );
+
+		await canvas.hover();
+		await expect.poll( () => player( page, 'mode' ) ).toBe( 'forward' );
 	} );
 
-	test( 'loop off stops after one play', async ( { page } ) => {
+	test( 'loop off stops on the last frame after one play', async ( {
+		page,
+	} ) => {
 		await page.goto( links.once );
 		await waitForPlayers( page );
 		expect( await player( page, 'loop' ) ).toBe( false );
@@ -106,12 +116,39 @@ test.describe( 'Playback settings', () => {
 		await expect
 			.poll( () => player( page, 'isPlaying' ), { timeout: 5000 } )
 			.toBe( false );
+		const total = await player( page, 'totalFrames' );
+		expect( await player( page, 'currentFrame' ) ).toBeGreaterThanOrEqual(
+			total - 2
+		);
 	} );
 
 	test( 'bounce plays back and forth', async ( { page } ) => {
 		await page.goto( links.bounce );
 		await waitForPlayers( page );
 		expect( await player( page, 'mode' ) ).toBe( 'bounce' );
+
+		// Sample frames over three seconds: they should rise and also fall.
+		const frames = await page.evaluate(
+			() =>
+				new Promise( ( resolve ) => {
+					const lottie =
+						document.querySelector( '[data-lottie]' ).lottie;
+					const samples = [];
+					const timer = setInterval( () => {
+						samples.push( lottie.currentFrame );
+						if ( samples.length === 60 ) {
+							clearInterval( timer );
+							resolve( samples );
+						}
+					}, 50 );
+				} )
+		);
+		const steps = frames
+			.slice( 1 )
+			.map( ( frame, i ) => frame - frames[ i ] );
+		expect( steps.some( ( step ) => step > 0 ) ).toBe( true );
+		// A loop wrapping back to frame 0 is one big drop; bounce steps back gradually.
+		expect( steps.some( ( step ) => step < 0 && step > -10 ) ).toBe( true );
 	} );
 } );
 
@@ -130,7 +167,6 @@ test.describe( 'Reduced motion', () => {
 			'visibility',
 			'visible'
 		);
-		await page.waitForTimeout( 1000 );
 		await expect( block.locator( 'canvas' ) ).toHaveCount( 0 );
 	} );
 
