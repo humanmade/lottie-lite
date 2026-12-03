@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lottie Lite
  * Description: Extends image blocks with support for Lottie Animations.
- * Version: __VERSION__
+ * Version: Pull Request #43 - Add e2e tests for animation placement and playback
  * Author: Human Made Limited
  * Author URI: https://humanmade.com
  * License: GPL-2.0+
