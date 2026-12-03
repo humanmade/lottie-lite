@@ -86,6 +86,30 @@ function expectSameBox( actual, expected ) {
 	}
 }
 
+/**
+ * Whether the first block's canvas is painted near its left edge, at mid height.
+ *
+ * @param {import('@playwright/test').Page} page Page with one Lottie block.
+ * @return {Promise<boolean>} True when that pixel is opaque red.
+ */
+function leftEdgeFilled( page ) {
+	return page.evaluate( () => {
+		const canvas = document.querySelector( '[data-lottie] canvas' );
+		const copy = document.createElement( 'canvas' );
+		copy.width = canvas.width;
+		copy.height = canvas.height;
+		const context = copy.getContext( '2d' );
+		context.drawImage( canvas, 0, 0 );
+		const [ r, , b, a ] = context.getImageData(
+			Math.round( 5 * window.devicePixelRatio ),
+			Math.floor( canvas.height / 2 ),
+			1,
+			1
+		).data;
+		return a > 200 && r > 200 && b < 60;
+	} );
+}
+
 test.describe( 'Animation placement', () => {
 	test.use( { viewport: { width: 1280, height: 900 } } );
 
@@ -136,12 +160,9 @@ test.describe( 'Animation placement', () => {
 		// Media & Text saved with "crop to fill" by older editor versions shows
 		// the image as the figure background and shrinks the img to 1px.
 		const img = placeholderImage( LARGE.width, LARGE.height );
+		// A portrait animation in the landscape media area: only a cover fit reaches the sides.
 		const attrs = JSON.stringify(
-			lottieAttribute(
-				colourAnimation( LARGE.width, LARGE.height ),
-				{},
-				LARGE
-			)
+			lottieAttribute( colourAnimation( 400, 1200 ) )
 		);
 		contents[
 			'media-text-fill'
@@ -314,6 +335,7 @@ test.describe( 'Animation placement', () => {
 		} );
 		expect( media.width ).toBeGreaterThan( 100 );
 		expectSameBox( canvas, media );
+		await expect.poll( () => leftEdgeFilled( page ) ).toBe( true );
 	} );
 
 	test( 'cropped image fills its box with the animation', async ( {
@@ -323,22 +345,6 @@ test.describe( 'Animation placement', () => {
 		await waitForPlayers( page );
 		const result = await layout( page );
 		expectSameBox( result.canvas, result.img );
-		const edge = () =>
-			page.evaluate( () => {
-				const canvas = document.querySelector( '[data-lottie] canvas' );
-				const copy = document.createElement( 'canvas' );
-				copy.width = canvas.width;
-				copy.height = canvas.height;
-				const context = copy.getContext( '2d' );
-				context.drawImage( canvas, 0, 0 );
-				const [ r, , b, a ] = context.getImageData(
-					Math.round( 5 * window.devicePixelRatio ),
-					Math.floor( canvas.height / 2 ),
-					1,
-					1
-				).data;
-				return a > 200 && r > 200 && b < 60;
-			} );
-		await expect.poll( edge ).toBe( true );
+		await expect.poll( () => leftEdgeFilled( page ) ).toBe( true );
 	} );
 } );
