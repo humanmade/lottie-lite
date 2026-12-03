@@ -176,14 +176,13 @@ test.describe( 'Animation placement', () => {
 		expectSameBox( result.canvas, result.img );
 	} );
 
-	// Known bug: the canvas is added after the overlay and paints above it, so
-	// the cover's overlay colour does not tint the animation.
+	// The overlay paints above the canvas and the cover link stays on top.
 	test( 'cover overlay tints the animation', async ( { page } ) => {
-		test.fail();
 		await page.goto( links[ 'cover-dim' ] );
 		await waitForPlayers( page );
 		const result = await layout( page );
 		expect( result.overlayAboveCanvas ).toBe( true );
+		expect( result.linkOnTop ).toBe( true );
 	} );
 
 	// Known bug: the plugin stores no width or height for .lottie uploads, and
