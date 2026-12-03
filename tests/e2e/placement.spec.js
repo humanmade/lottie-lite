@@ -88,12 +88,12 @@ function expectSameBox( actual, expected ) {
 }
 
 /**
- * Whether the first block's canvas is painted near its left edge, at mid height.
+ * Reads the first block's canvas pixel near its left edge, at mid height.
  *
  * @param {import('@playwright/test').Page} page Page with one Lottie block.
- * @return {Promise<boolean>} True when that pixel is opaque red.
+ * @return {Promise<number[]>} RGBA values.
  */
-function leftEdgeFilled( page ) {
+function leftEdgePixel( page ) {
 	return page.evaluate( () => {
 		const canvas = document.querySelector( '[data-lottie] canvas' );
 		const copy = document.createElement( 'canvas' );
@@ -101,14 +101,37 @@ function leftEdgeFilled( page ) {
 		copy.height = canvas.height;
 		const context = copy.getContext( '2d' );
 		context.drawImage( canvas, 0, 0 );
-		const [ r, , b, a ] = context.getImageData(
-			Math.round( 5 * window.devicePixelRatio ),
-			Math.floor( canvas.height / 2 ),
-			1,
-			1
-		).data;
-		return a > 200 && r > 200 && b < 60;
+		return [
+			...context.getImageData(
+				Math.round( 5 * window.devicePixelRatio ),
+				Math.floor( canvas.height / 2 ),
+				1,
+				1
+			).data,
+		];
 	} );
+}
+
+/**
+ * Whether the canvas is painted red near its left edge.
+ *
+ * @param {import('@playwright/test').Page} page Page with one Lottie block.
+ * @return {Promise<boolean>} True when that pixel is opaque red.
+ */
+async function leftEdgeFilled( page ) {
+	const [ r, , b, a ] = await leftEdgePixel( page );
+	return a > 200 && r > 200 && b < 60;
+}
+
+/**
+ * Whether nothing is painted near the canvas's left edge, on any frame.
+ *
+ * @param {import('@playwright/test').Page} page Page with one Lottie block.
+ * @return {Promise<boolean>} True when that pixel is transparent.
+ */
+async function leftEdgeEmpty( page ) {
+	const [ , , , a ] = await leftEdgePixel( page );
+	return a < 50;
 }
 
 test.describe( 'Animation placement', () => {
@@ -361,7 +384,7 @@ test.describe( 'Animation placement', () => {
 		expect( media.width ).toBeGreaterThan( 100 );
 		expectSameBox( canvas, media );
 		await waitForPaint( page );
-		expect( await leftEdgeFilled( page ) ).toBe( false );
+		expect( await leftEdgeEmpty( page ) ).toBe( true );
 	} );
 
 	test( 'media & text cropped to fill crops the animation when fit is cover', async ( {
@@ -380,7 +403,7 @@ test.describe( 'Animation placement', () => {
 		const result = await layout( page );
 		expectSameBox( result.canvas, result.img );
 		await waitForPaint( page );
-		expect( await leftEdgeFilled( page ) ).toBe( false );
+		expect( await leftEdgeEmpty( page ) ).toBe( true );
 	} );
 
 	test( 'cropped image fills its box when fit is cover', async ( {
@@ -399,6 +422,6 @@ test.describe( 'Animation placement', () => {
 		await page.goto( links[ 'cover-contain' ] );
 		await waitForPlayers( page );
 		await waitForPaint( page );
-		expect( await leftEdgeFilled( page ) ).toBe( false );
+		expect( await leftEdgeEmpty( page ) ).toBe( true );
 	} );
 } );
