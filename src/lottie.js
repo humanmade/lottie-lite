@@ -5,6 +5,41 @@ import { DotLottie } from '@lottiefiles/dotlottie-web';
 
 import './lottie.css';
 
+/**
+ * Draws at the screen's full pixel density and redraws when the canvas size changes.
+ *
+ * @return {Object} DotLottie render config.
+ */
+function getRenderConfig() {
+	return {
+		autoResize: true,
+		devicePixelRatio: window.devicePixelRatio || 1,
+	};
+}
+
+/**
+ * Redraws the player when the pixel density changes, for example on browser zoom
+ * or when the window moves to another screen.
+ *
+ * @param {Function} getPlayer Returns the current DotLottie instance.
+ */
+function redrawOnPixelRatioChange( getPlayer ) {
+	window
+		.matchMedia( `(resolution: ${ window.devicePixelRatio }dppx)` )
+		.addEventListener(
+			'change',
+			() => {
+				const player = getPlayer();
+				if ( player?.isLoaded ) {
+					player.setRenderConfig( getRenderConfig() );
+					player.resize();
+				}
+				redrawOnPixelRatioChange( getPlayer );
+			},
+			{ once: true }
+		);
+}
+
 document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	const img = lottie.querySelector( 'img' );
 
@@ -54,7 +89,9 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 					src: breakpoint.src,
 					autoplay: false,
 					loop: false,
+					renderConfig: getRenderConfig(),
 				} );
+				redrawOnPixelRatioChange( () => dotLottie );
 				dotLottie.addEventListener( 'load', () => {
 					if ( fallback === 'show-first-frame' ) {
 						const firstFrame = 0;
@@ -126,7 +163,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 						setAnimation();
 					}
 
-					if ( ! config.trigger && ! started ) {
+					if ( ! config.trigger && ! started && dotLottie ) {
 						started = true;
 						if ( dotLottie.isLoaded ) {
 							dotLottie.play();
@@ -158,6 +195,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			started = false;
 			loaded = false;
 			dotLottie.destroy();
+			dotLottie = null;
 		}
 	}
 
@@ -175,6 +213,10 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 			removeAnimation();
 
+			if ( ! config.overlay ) {
+				lottie.classList.add( 'lottie-img-hidden' );
+			}
+
 			// Extract intrinsic width & height.
 			// For cover blocks, don't set aspect ratio - let it fill the container
 			if ( ! isCoverBlock ) {
@@ -191,6 +233,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				canvas,
 				src: current.src,
 				...playerConfig,
+				renderConfig: getRenderConfig(),
 			};
 
 			if ( isCoverBlock ) {
@@ -198,13 +241,6 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 					fit: 'cover',
 					align: [ 0.5, 0.5 ],
 				};
-				lottieConfig.renderConfig = {
-					devicePixelRatio: window.devicePixelRatio || 1,
-				};
-				// Set canvas to match container dimensions
-				const rect = canvas.getBoundingClientRect();
-				canvas.width = rect.width;
-				canvas.height = rect.height;
 			}
 
 			dotLottie = new DotLottie( lottieConfig );
@@ -223,8 +259,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		}
 
 		if ( ! breakpoint ) {
+			current = {};
 			removeAnimation();
-			lottie.classList.remove( 'lottie-img-hidden' );
+			lottie.classList.remove(
+				'lottie-img-hidden',
+				'lottie-initialized'
+			);
 		}
 	}
 
@@ -250,6 +290,8 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			}
 		} );
 	}
+
+	redrawOnPixelRatioChange( () => dotLottie );
 
 	window.addEventListener( 'resize', () => {
 		requestAnimationFrame( setAnimation );
