@@ -240,23 +240,6 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			canvas.className = img.className || '';
 			lottie.classList.add( 'lottie-initialized' );
 
-			if ( config.trigger === 'click' ) {
-				img.parentElement.addEventListener( 'click', () => {
-					dotLottie.play();
-				} );
-			}
-
-			if ( config.trigger === 'hover' ) {
-				img.parentElement.addEventListener( 'mouseenter', () => {
-					dotLottie.setMode( 'forward' );
-					dotLottie.play();
-				} );
-				img.parentElement.addEventListener( 'mouseleave', () => {
-					dotLottie.setMode( 'reverse' );
-					dotLottie.play();
-				} );
-			}
-
 			lottie.dispatchEvent( new CustomEvent( 'lottieReady' ) );
 		}
 
@@ -264,6 +247,29 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			removeAnimation();
 			lottie.classList.remove( 'lottie-img-hidden' );
 		}
+	}
+
+	if ( config.trigger === 'click' ) {
+		img.parentElement.addEventListener( 'click', () => {
+			if ( dotLottie?.isLoaded ) {
+				dotLottie.play();
+			}
+		} );
+	}
+
+	if ( config.trigger === 'hover' ) {
+		img.parentElement.addEventListener( 'mouseenter', () => {
+			if ( dotLottie?.isLoaded ) {
+				dotLottie.setMode( 'forward' );
+				dotLottie.play();
+			}
+		} );
+		img.parentElement.addEventListener( 'mouseleave', () => {
+			if ( dotLottie?.isLoaded ) {
+				dotLottie.setMode( 'reverse' );
+				dotLottie.play();
+			}
+		} );
 	}
 
 	redrawOnPixelRatioChange( () => dotLottie );
