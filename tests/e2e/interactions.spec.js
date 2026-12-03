@@ -54,6 +54,31 @@ const posts = {
 		reducedMotionFallback: 'show-first-frame',
 	} ),
 	'reduced-last': imageBlock( { reducedMotionFallback: 'show-last-frame' } ),
+	'reduced-first-overlay': imageBlock( {
+		overlay: true,
+		reducedMotionFallback: 'show-first-frame',
+	} ),
+	'reduced-first-cover': blockMarkup(
+		'cover',
+		lottieAttribute(
+			colourAnimation( SIZE.width, SIZE.height ),
+			{ reducedMotionFallback: 'show-first-frame' },
+			SIZE
+		),
+		SIZE,
+		{ dim: 50 }
+	),
+	'reduced-first-breakpoint': imageBlock( {
+		reducedMotionFallback: 'show-first-frame',
+		breakpoints: [
+			{
+				file: 0,
+				src: colourAnimation( SIZE.width, SIZE.height ),
+				minWidth: 600,
+				...SIZE,
+			},
+		],
+	} ),
 };
 
 let links;
@@ -171,6 +196,17 @@ test.describe( 'Reduced motion', () => {
 		await page.emulateMedia( { reducedMotion: 'reduce' } );
 	} );
 
+	const colourName = async ( page ) => {
+		const [ r, , b, a ] = await centrePixel( page );
+		if ( a < 200 ) {
+			return 'blank';
+		}
+		if ( r > 200 && b < 60 ) {
+			return 'red';
+		}
+		return b > 200 && r < 60 ? 'blue' : `rgb(${ r }, ${ b })`;
+	};
+
 	test( 'hides the animation by default', async ( { page } ) => {
 		await page.goto( links[ 'reduced-hide' ] );
 		const block = page.locator( '[data-lottie]' );
@@ -202,20 +238,81 @@ test.describe( 'Reduced motion', () => {
 			await expect( block ).toHaveClass(
 				/lottie-lite-reduced-motion-container/
 			);
-			const colourName = async () => {
-				const [ r, , b, a ] = await centrePixel( page );
-				if ( a < 200 ) {
-					return 'blank';
-				}
-				if ( r > 200 && b < 60 ) {
-					return 'red';
-				}
-				return b > 200 && r < 60 ? 'blue' : `rgb(${ r }, ${ b })`;
-			};
-			await expect.poll( colourName ).toBe( colour );
+			await expect.poll( () => colourName( page ) ).toBe( colour );
 			// It stays on that frame.
 			await page.waitForTimeout( 1500 );
-			expect( await colourName() ).toBe( colour );
+			expect( await colourName( page ) ).toBe( colour );
 		} );
 	}
+
+	test( 'show-first-frame keeps the image visible when overlaying', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'reduced-first-overlay' ] );
+		await waitForPlayers( page );
+		const block = page.locator( '[data-lottie]' );
+		await expect( block ).not.toHaveClass( /lottie-img-hidden/ );
+		await expect( block.locator( 'img' ) ).toHaveCSS(
+			'visibility',
+			'visible'
+		);
+		await expect.poll( () => colourName( page ) ).toBe( 'red' );
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+	} );
+
+	test( 'show-first-frame fills a cover block below its overlay', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'reduced-first-cover' ] );
+		await waitForPlayers( page );
+		await expect.poll( () => colourName( page ) ).toBe( 'red' );
+		const result = await page.evaluate( () => {
+			const block = document.querySelector( '[data-lottie]' );
+			const canvas = block.querySelector( 'canvas' );
+			const box = ( el ) => {
+				const { x, y, width, height } = el.getBoundingClientRect();
+				return { x, y, width, height };
+			};
+			const { x, y } = box( block );
+			const elements = document.elementsFromPoint( x + 10, y + 10 );
+			const overlayIndex = elements.findIndex( ( el ) =>
+				el.classList.contains( 'wp-block-cover__background' )
+			);
+			return {
+				block: box( block ),
+				canvas: box( canvas ),
+				overlayAboveCanvas:
+					overlayIndex !== -1 &&
+					overlayIndex < elements.indexOf( canvas ),
+			};
+		} );
+		for ( const key of [ 'x', 'y', 'width', 'height' ] ) {
+			expect(
+				Math.abs( result.canvas[ key ] - result.block[ key ] )
+			).toBeLessThanOrEqual( 2 );
+		}
+		expect( result.overlayAboveCanvas ).toBe( true );
+	} );
+
+	test( 'show-first-frame follows the breakpoints on resize', async ( {
+		page,
+	} ) => {
+		await page.setViewportSize( { width: 400, height: 900 } );
+		await page.goto( links[ 'reduced-first-breakpoint' ] );
+		const block = page.locator( '[data-lottie]' );
+		const image = block.locator( 'img' );
+		await expect( image ).toHaveCSS( 'visibility', 'visible' );
+		await expect( block ).not.toHaveClass( /lottie-img-hidden/ );
+		await expect( block ).not.toHaveClass( /lottie-initialized/ );
+
+		await page.setViewportSize( { width: 1280, height: 900 } );
+		await waitForPlayers( page );
+		await expect( block ).toHaveClass( /lottie-img-hidden/ );
+		await expect( image ).toHaveCSS( 'visibility', 'hidden' );
+		await expect.poll( () => colourName( page ) ).toBe( 'red' );
+
+		await page.setViewportSize( { width: 400, height: 900 } );
+		await expect( block ).not.toHaveClass( /lottie-img-hidden/ );
+		await expect( image ).toHaveCSS( 'visibility', 'visible' );
+	} );
 } );
