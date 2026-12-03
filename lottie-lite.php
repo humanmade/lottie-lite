@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lottie Lite
  * Description: Extends image blocks with support for Lottie Animations.
- * Version: __VERSION__
+ * Version: Pull Request #47 - Read the size of .lottie uploads
  * Author: Human Made Limited
  * Author URI: https://humanmade.com
  * License: GPL-2.0+
