@@ -7,8 +7,12 @@ const fixtures = [
 	{ name: 'colour-v2.lottie', width: 360, height: 640 },
 	// Found by its path when there is no manifest.
 	{ name: 'no-manifest.lottie', width: 500, height: 300 },
-	// A manifest with the wrong shape and an unsafe id falls back to the path.
+	// A manifest with the wrong shape falls back to the path.
 	{ name: 'bad-manifest.lottie', width: 300, height: 500 },
+	// An id with a null byte falls back to the path.
+	{ name: 'null-byte-id.lottie', width: 400, height: 200 },
+	// Any other id is looked up as named.
+	{ name: 'spaced-id.lottie', width: 50, height: 60 },
 	// The manifest's initial animation, not the first one listed.
 	{ name: 'default-animation.lottie', width: 800, height: 600 },
 ];

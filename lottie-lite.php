@@ -297,7 +297,7 @@ function get_dotlottie_animation_path( \ZipArchive $zip ) : ?string {
 	}
 
 	foreach ( $ids as $id ) {
-		if ( ! is_string( $id ) || ! preg_match( '/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/', $id ) ) {
+		if ( ! is_string( $id ) || $id === '' || strpos( $id, "\0" ) !== false ) {
 			continue;
 		}
 
