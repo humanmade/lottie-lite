@@ -153,7 +153,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 						setAnimation();
 					}
 
-					if ( ! config.trigger && ! started ) {
+					if ( ! config.trigger && ! started && dotLottie ) {
 						started = true;
 						if ( dotLottie.isLoaded ) {
 							dotLottie.play();
@@ -185,6 +185,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			started = false;
 			loaded = false;
 			dotLottie.destroy();
+			dotLottie = null;
 		}
 	}
 
@@ -201,6 +202,10 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			current = breakpoint;
 
 			removeAnimation();
+
+			if ( ! config.overlay ) {
+				lottie.classList.add( 'lottie-img-hidden' );
+			}
 
 			// Extract intrinsic width & height.
 			// For cover blocks, don't set aspect ratio - let it fill the container
@@ -244,8 +249,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		}
 
 		if ( ! breakpoint ) {
+			current = {};
 			removeAnimation();
-			lottie.classList.remove( 'lottie-img-hidden' );
+			lottie.classList.remove(
+				'lottie-img-hidden',
+				'lottie-initialized'
+			);
 		}
 	}
 
