@@ -220,12 +220,9 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				renderConfig: getRenderConfig(),
 			};
 
-			// Fill the box like the image does when it is cropped to fit.
-			if (
-				isCoverBlock ||
-				fillsMedia ||
-				window.getComputedStyle( img ).objectFit === 'cover'
-			) {
+			// Crop the animation to fill the box when the block asks for it.
+			const fit = config.fit || ( isCoverBlock ? 'cover' : 'contain' );
+			if ( fit === 'cover' ) {
 				lottieConfig.layout = {
 					fit: 'cover',
 					align: [ 0.5, 0.5 ],
