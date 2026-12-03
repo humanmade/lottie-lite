@@ -4,6 +4,7 @@ const {
 	colourAnimation,
 	createPosts,
 	lottieAttribute,
+	placeholderImage,
 	waitForPlayers,
 } = require( './utils/lottie' );
 
@@ -131,6 +132,29 @@ test.describe( 'Animation placement', () => {
 		LARGE,
 		{ dim: 50, spanFirst: true }
 	);
+	{
+		// Media & Text saved with "crop to fill" by older editor versions shows
+		// the image as the figure background and shrinks the img to 1px.
+		const img = placeholderImage( LARGE.width, LARGE.height );
+		const attrs = JSON.stringify(
+			lottieAttribute(
+				colourAnimation( LARGE.width, LARGE.height ),
+				{},
+				LARGE
+			)
+		);
+		contents[
+			'media-text-fill'
+		] = `<!-- wp:media-text {"mediaType":"image","imageFill":true,"lottie":${ attrs }} --><div class="wp-block-media-text is-stacked-on-mobile is-image-fill"><figure class="wp-block-media-text__media" style="background-image:url(${ img });background-position:50% 50%"><img src="${ img }" alt=""/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Media and text</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->`;
+
+		// A square crop of a portrait animation: only a cover fit reaches the sides.
+		const cropAttrs = JSON.stringify(
+			lottieAttribute( colourAnimation( 400, 1200 ) )
+		);
+		contents[
+			'image-cropped'
+		] = `<!-- wp:image {"aspectRatio":"1","scale":"cover","lottie":${ cropAttrs }} --><figure class="wp-block-image"><img src="${ img }" alt="" style="aspect-ratio:1;object-fit:cover"/></figure><!-- /wp:image -->`;
+	}
 	contents[ 'image-no-size' ] = blockMarkup(
 		'image',
 		lottieAttribute( colourAnimation( LARGE.width, LARGE.height ) ),
@@ -269,5 +293,52 @@ test.describe( 'Animation placement', () => {
 				);
 			} )
 			.toBe( true );
+	} );
+
+	test( 'media & text cropped to fill covers the media area', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'media-text-fill' ] );
+		await waitForPlayers( page );
+		const { canvas, media } = await page.evaluate( () => {
+			const box = ( el ) => {
+				const r = el.getBoundingClientRect();
+				return { x: r.x, y: r.y, width: r.width, height: r.height };
+			};
+			return {
+				canvas: box( document.querySelector( '[data-lottie] canvas' ) ),
+				media: box(
+					document.querySelector( '.wp-block-media-text__media' )
+				),
+			};
+		} );
+		expect( media.width ).toBeGreaterThan( 100 );
+		expectSameBox( canvas, media );
+	} );
+
+	test( 'cropped image fills its box with the animation', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'image-cropped' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expectSameBox( result.canvas, result.img );
+		const edge = () =>
+			page.evaluate( () => {
+				const canvas = document.querySelector( '[data-lottie] canvas' );
+				const copy = document.createElement( 'canvas' );
+				copy.width = canvas.width;
+				copy.height = canvas.height;
+				const context = copy.getContext( '2d' );
+				context.drawImage( canvas, 0, 0 );
+				const [ r, , b, a ] = context.getImageData(
+					Math.round( 5 * window.devicePixelRatio ),
+					Math.floor( canvas.height / 2 ),
+					1,
+					1
+				).data;
+				return a > 200 && r > 200 && b < 60;
+			} );
+		await expect.poll( edge ).toBe( true );
 	} );
 } );

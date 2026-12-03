@@ -115,25 +115,23 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	let loaded = false;
 	let started = false;
 
-	// Sizes and positions the canvas to cover the image, relative to the canvas's containing block.
-	function placeCanvas() {
-		const parent = canvas.offsetParent;
+	// Media & Text saved with "crop to fill" shows the image as the figure's background.
+	const fillsMedia = lottie.classList.contains( 'is-image-fill' );
 
-		if ( ! parent ) {
+	// Sizes and positions the canvas to cover the image.
+	function placeCanvas() {
+		if ( fillsMedia ) {
+			canvas.style.left = '0';
+			canvas.style.top = '0';
+			canvas.style.width = '100%';
+			canvas.style.height = '100%';
 			return;
 		}
 
-		const imgBox = img.getBoundingClientRect();
-		const parentBox = parent.getBoundingClientRect();
-
-		canvas.style.left = `${
-			imgBox.left - parentBox.left - parent.clientLeft
-		}px`;
-		canvas.style.top = `${
-			imgBox.top - parentBox.top - parent.clientTop
-		}px`;
-		canvas.style.width = `${ imgBox.width }px`;
-		canvas.style.height = `${ imgBox.height }px`;
+		canvas.style.left = `${ img.offsetLeft }px`;
+		canvas.style.top = `${ img.offsetTop }px`;
+		canvas.style.width = `${ img.offsetWidth }px`;
+		canvas.style.height = `${ img.offsetHeight }px`;
 	}
 
 	if ( ! isCoverBlock ) {
@@ -215,7 +213,6 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				placeCanvas();
 			}
 
-			// For cover blocks, use 'cover' fit to fill the entire canvas
 			const lottieConfig = {
 				canvas,
 				src: current.src,
@@ -223,7 +220,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				renderConfig: getRenderConfig(),
 			};
 
-			if ( isCoverBlock ) {
+			// Fill the box like the image does when it is cropped to fit.
+			if (
+				isCoverBlock ||
+				fillsMedia ||
+				window.getComputedStyle( img ).objectFit === 'cover'
+			) {
 				lottieConfig.layout = {
 					fit: 'cover',
 					align: [ 0.5, 0.5 ],
