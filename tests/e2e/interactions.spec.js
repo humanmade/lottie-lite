@@ -58,10 +58,11 @@ const posts = {
 		overlay: true,
 		reducedMotionFallback: 'show-first-frame',
 	} ),
+	// A portrait animation in a landscape cover, so only a 'cover' fit reaches the sides.
 	'reduced-first-cover': blockMarkup(
 		'cover',
 		lottieAttribute(
-			colourAnimation( SIZE.width, SIZE.height ),
+			colourAnimation( 400, 1200 ),
 			{ reducedMotionFallback: 'show-first-frame' },
 			SIZE
 		),
@@ -278,9 +279,23 @@ test.describe( 'Reduced motion', () => {
 			const overlayIndex = elements.findIndex( ( el ) =>
 				el.classList.contains( 'wp-block-cover__background' )
 			);
+			const copy = document.createElement( 'canvas' );
+			copy.width = canvas.width;
+			copy.height = canvas.height;
+			const context = copy.getContext( '2d' );
+			context.drawImage( canvas, 0, 0 );
+			const edge = [
+				...context.getImageData(
+					Math.round( 5 * window.devicePixelRatio ),
+					Math.floor( canvas.height / 2 ),
+					1,
+					1
+				).data,
+			];
 			return {
 				block: box( block ),
 				canvas: box( canvas ),
+				edge,
 				overlayAboveCanvas:
 					overlayIndex !== -1 &&
 					overlayIndex < elements.indexOf( canvas ),
@@ -292,6 +307,11 @@ test.describe( 'Reduced motion', () => {
 			).toBeLessThanOrEqual( 2 );
 		}
 		expect( result.overlayAboveCanvas ).toBe( true );
+		// The frame fills the cover to its left edge.
+		const [ r, , b, a ] = result.edge;
+		expect( a ).toBeGreaterThan( 200 );
+		expect( r ).toBeGreaterThan( 200 );
+		expect( b ).toBeLessThan( 60 );
 	} );
 
 	test( 'show-first-frame follows the breakpoints on resize', async ( {
