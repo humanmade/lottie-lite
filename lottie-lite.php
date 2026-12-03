@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lottie Lite
  * Description: Extends image blocks with support for Lottie Animations.
- * Version: __VERSION__
+ * Version: Pull Request #35 - Render Lottie animations sharply on high-DPI screens and after zoom
  * Author: Human Made Limited
  * Author URI: https://humanmade.com
  * License: GPL-2.0+
