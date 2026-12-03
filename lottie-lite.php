@@ -229,6 +229,78 @@ add_filter( 'wp_prepare_attachment_for_js', function( array $response, \WP_Post 
 }, 10, 3 );
 
 /**
+ * Reads the width and height of the animation inside a .lottie (dotLottie) file.
+ *
+ * The file is a ZIP archive. The animation is found through the manifest, or by its path in the archive.
+ *
+ * @param string $file Full path to the .lottie file.
+ * @return int[]|null The width and height, or null if they can't be read.
+ */
+function get_dotlottie_size( string $file ) : ?array {
+	if ( ! class_exists( 'ZipArchive' ) ) {
+		return null;
+	}
+
+	$zip = new \ZipArchive();
+
+	if ( $zip->open( $file ) !== true ) {
+		return null;
+	}
+
+	$max_size = 10 * MB_IN_BYTES;
+
+	$read_json = function( string $name ) use ( $zip, $max_size ) {
+		$stat = $zip->statName( $name );
+
+		if ( ! is_array( $stat ) || $stat['size'] > $max_size ) {
+			return null;
+		}
+
+		$content = $zip->getFromName( $name, $max_size );
+
+		return is_string( $content ) ? json_decode( $content ) : null;
+	};
+
+	$names = [];
+	$manifest = $read_json( 'manifest.json' );
+	$id = is_object( $manifest ) && ! empty( $manifest->animations[0]->id ) ? $manifest->animations[0]->id : null;
+
+	if ( is_string( $id ) && strpos( $id, '/' ) === false && strpos( $id, '..' ) === false ) {
+		$names = [ "animations/{$id}.json", "a/{$id}.json" ];
+	}
+
+	for ( $i = 0; $i < $zip->numFiles; $i++ ) {
+		$name = $zip->getNameIndex( $i );
+
+		if ( is_string( $name ) && preg_match( '#^(animations|a)/[^/]+\.json$#', $name ) ) {
+			$names[] = $name;
+		}
+	}
+
+	$size = null;
+
+	foreach ( $names as $name ) {
+		$animation = $read_json( $name );
+
+		if (
+			is_object( $animation )
+			&& isset( $animation->w, $animation->h )
+			&& is_numeric( $animation->w )
+			&& is_numeric( $animation->h )
+			&& $animation->w > 0
+			&& $animation->h > 0
+		) {
+			$size = [ absint( $animation->w ), absint( $animation->h ) ];
+			break;
+		}
+	}
+
+	$zip->close();
+
+	return $size;
+}
+
+/**
  * Filters the generated attachment meta data.
  *
  * @param array  $metadata      An array of attachment meta data.
@@ -258,6 +330,13 @@ add_filter( 'wp_generate_attachment_metadata', function( array $metadata, int $a
 
 	if ( $ext === 'lottie' ) {
 		$metadata['isLottie'] = true;
+
+		$size = get_dotlottie_size( $file );
+
+		if ( $size ) {
+			$metadata['width'] = $size[0];
+			$metadata['height'] = $size[1];
+		}
 	}
 
 	return $metadata;
