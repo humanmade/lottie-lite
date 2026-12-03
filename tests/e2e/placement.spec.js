@@ -121,6 +121,16 @@ test.describe( 'Animation placement', () => {
 		LARGE,
 		{ dim: 50 }
 	);
+	contents[ 'cover-dim-span-first' ] = blockMarkup(
+		'cover',
+		lottieAttribute(
+			colourAnimation( LARGE.width, LARGE.height ),
+			{},
+			LARGE
+		),
+		LARGE,
+		{ dim: 50, spanFirst: true }
+	);
 	contents[ 'image-no-size' ] = blockMarkup(
 		'image',
 		lottieAttribute( colourAnimation( LARGE.width, LARGE.height ) ),
@@ -177,13 +187,21 @@ test.describe( 'Animation placement', () => {
 	} );
 
 	// The overlay paints above the canvas and the cover link stays on top.
-	test( 'cover overlay tints the animation', async ( { page } ) => {
-		await page.goto( links[ 'cover-dim' ] );
-		await waitForPlayers( page );
-		const result = await layout( page );
-		expect( result.overlayAboveCanvas ).toBe( true );
-		expect( result.linkOnTop ).toBe( true );
-	} );
+	for ( const [ name, order ] of [
+		[ 'cover-dim', 'image first' ],
+		[ 'cover-dim-span-first', 'overlay first' ],
+	] ) {
+		test( `cover overlay tints the animation, ${ order }`, async ( {
+			page,
+		} ) => {
+			await page.goto( links[ name ] );
+			await waitForPlayers( page );
+			const result = await layout( page );
+			expectSameBox( result.canvas, result.block );
+			expect( result.overlayAboveCanvas ).toBe( true );
+			expect( result.linkOnTop ).toBe( true );
+		} );
+	}
 
 	// Known bug: the plugin stores no width or height for .lottie uploads, and
 	// without them the canvas takes the 2:1 shape of an unsized canvas.
