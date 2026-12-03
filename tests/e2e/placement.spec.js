@@ -1,0 +1,200 @@
+const { test, expect } = require( '@playwright/test' );
+const {
+	blockMarkup,
+	colourAnimation,
+	createPosts,
+	lottieAttribute,
+	waitForPlayers,
+} = require( './utils/lottie' );
+
+const BLOCKS = [ 'image', 'cover', 'media-text' ];
+const MODES = { replace: false, overlay: true };
+const LARGE = { width: 1200, height: 900 };
+const SMALL = { width: 300, height: 225 };
+
+/**
+ * Returns the bounding boxes of the block's elements, and the elements stacked
+ * at a point inside the block, from top to bottom.
+ *
+ * @param {import('@playwright/test').Page} page Page with one Lottie block.
+ * @return {Promise<Object>} Layout details.
+ */
+function layout( page ) {
+	return page.evaluate( () => {
+		const block = document.querySelector( '[data-lottie]' );
+		const img = block.querySelector( 'img' );
+		const canvas = block.querySelector( 'canvas' );
+		const box = ( el ) => {
+			const r = el.getBoundingClientRect();
+			return { x: r.x, y: r.y, width: r.width, height: r.height };
+		};
+		const imgBox = box( img );
+		const probe = block.classList.contains( 'wp-block-cover' )
+			? { x: imgBox.x + 10, y: imgBox.y + 10 }
+			: {
+					x: imgBox.x + imgBox.width / 2,
+					y: imgBox.y + imgBox.height / 2,
+			  };
+		const elements = document.elementsFromPoint( probe.x, probe.y );
+		const top = elements[ 0 ].tagName.toLowerCase();
+		const overlayIndex = elements.findIndex( ( el ) =>
+			el.classList.contains( 'wp-block-cover__background' )
+		);
+		const stack = elements
+			.map( ( el ) => el.tagName.toLowerCase() )
+			.filter( ( tag ) => tag === 'canvas' || tag === 'img' );
+		const canvasIndex = elements.indexOf( canvas );
+		const link = block.querySelector( 'a' );
+		let linkOnTop = null;
+		if ( link ) {
+			const r = link.getBoundingClientRect();
+			linkOnTop = link.contains(
+				document.elementFromPoint(
+					r.x + r.width / 2,
+					r.y + r.height / 2
+				)
+			);
+		}
+		return {
+			block: box( block ),
+			img: imgBox,
+			canvas: box( canvas ),
+			imgVisibility: window.getComputedStyle( img ).visibility,
+			canvasOpacity: window.getComputedStyle( canvas ).opacity,
+			top,
+			stack,
+			overlayAboveCanvas:
+				overlayIndex !== -1 && overlayIndex < canvasIndex,
+			linkOnTop,
+		};
+	} );
+}
+
+/**
+ * Expects two boxes to match within two pixels.
+ *
+ * @param {Object} actual   Box to check.
+ * @param {Object} expected Box it should match.
+ */
+function expectSameBox( actual, expected ) {
+	for ( const key of [ 'x', 'y', 'width', 'height' ] ) {
+		expect(
+			Math.abs( actual[ key ] - expected[ key ] ),
+			`${ key }: ${ actual[ key ] } vs ${ expected[ key ] }`
+		).toBeLessThanOrEqual( 2 );
+	}
+}
+
+test.describe( 'Animation placement', () => {
+	test.use( { viewport: { width: 1280, height: 900 } } );
+
+	const contents = {};
+	for ( const type of BLOCKS ) {
+		for ( const [ mode, overlay ] of Object.entries( MODES ) ) {
+			contents[ `${ type }-${ mode }` ] = blockMarkup(
+				type,
+				lottieAttribute(
+					colourAnimation( LARGE.width, LARGE.height ),
+					{ overlay },
+					LARGE
+				),
+				LARGE
+			);
+		}
+	}
+	contents[ 'image-small' ] = blockMarkup(
+		'image',
+		lottieAttribute(
+			colourAnimation( SMALL.width, SMALL.height ),
+			{},
+			SMALL
+		),
+		SMALL
+	);
+	contents[ 'cover-dim' ] = blockMarkup(
+		'cover',
+		lottieAttribute(
+			colourAnimation( LARGE.width, LARGE.height ),
+			{},
+			LARGE
+		),
+		LARGE,
+		{ dim: 50 }
+	);
+	contents[ 'image-no-size' ] = blockMarkup(
+		'image',
+		lottieAttribute( colourAnimation( LARGE.width, LARGE.height ) ),
+		LARGE
+	);
+
+	let links;
+	test.beforeAll( async ( { browser }, testInfo ) => {
+		links = await createPosts(
+			browser,
+			testInfo.project.use.baseURL,
+			contents
+		);
+	} );
+
+	for ( const type of BLOCKS ) {
+		for ( const mode of Object.keys( MODES ) ) {
+			test( `${ type } block in ${ mode } mode`, async ( { page } ) => {
+				await page.goto( links[ `${ type }-${ mode }` ] );
+				await waitForPlayers( page );
+				const result = await layout( page );
+
+				expect( result.canvasOpacity ).toBe( '1' );
+				expect( result.imgVisibility ).toBe(
+					mode === 'replace' ? 'hidden' : 'visible'
+				);
+
+				if ( type === 'cover' ) {
+					// The animation fills the cover, above the background image.
+					expectSameBox( result.canvas, result.block );
+					// The cover's content stays above the animation and clickable.
+					expect( result.linkOnTop ).toBe( true );
+				} else {
+					expectSameBox( result.canvas, result.img );
+					// Nothing covers the animation.
+					expect( result.top ).toBe( 'canvas' );
+				}
+				expect( result.stack.indexOf( 'canvas' ) ).toBe( 0 );
+				if ( mode === 'overlay' ) {
+					expect( result.stack ).toContain( 'img' );
+				}
+			} );
+		}
+	}
+
+	// Known bug: the canvas fills the figure, not the image, so the animation
+	// is centred in the container instead of over the image.
+	test( 'image block narrower than its container', async ( { page } ) => {
+		test.fail();
+		await page.goto( links[ 'image-small' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expectSameBox( result.canvas, result.img );
+	} );
+
+	// Known bug: the canvas is added after the overlay and paints above it, so
+	// the cover's overlay colour does not tint the animation.
+	test( 'cover overlay tints the animation', async ( { page } ) => {
+		test.fail();
+		await page.goto( links[ 'cover-dim' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expect( result.overlayAboveCanvas ).toBe( true );
+	} );
+
+	// Known bug: the plugin stores no width or height for .lottie uploads, and
+	// without them the canvas takes the 2:1 shape of an unsized canvas.
+	test( 'animation with no stored size matches the image', async ( {
+		page,
+	} ) => {
+		test.fail();
+		await page.goto( links[ 'image-no-size' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expectSameBox( result.canvas, result.img );
+	} );
+} );
