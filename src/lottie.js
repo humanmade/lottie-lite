@@ -71,7 +71,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			canvas.style.width = img.style.width || '100%';
 			canvas.style.height = img.style.height || '100%';
 
-			img.parentElement.appendChild( canvas );
+			if ( lottie.classList.contains( 'wp-block-cover' ) ) {
+				// Keep the canvas below the overlay and inner container.
+				img.after( canvas );
+			} else {
+				img.parentElement.appendChild( canvas );
+			}
 			let breakpoint = null;
 			config.breakpoints.forEach( ( bp ) => {
 				if ( bp.minWidth < window.innerWidth ) {
@@ -113,8 +118,16 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 	const isLazy = img.loading === 'lazy';
 
-	// Append - ensure if a link is used the canvas is inside to pick up clickable area.
-	img.parentElement.appendChild( canvas );
+	// Check if this is a cover block
+	const isCoverBlock = lottie.classList.contains( 'wp-block-cover' );
+
+	if ( isCoverBlock ) {
+		// Keep the canvas below the overlay and inner container.
+		img.after( canvas );
+	} else {
+		// Append - ensure if a link is used the canvas is inside to pick up clickable area.
+		img.parentElement.appendChild( canvas );
+	}
 
 	// Hide image if not overlaying.
 	if ( ! config.overlay ) {
@@ -139,9 +152,6 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	let dotLottie;
 	let loaded = false;
 	let started = false;
-
-	// Check if this is a cover block
-	const isCoverBlock = lottie.classList.contains( 'wp-block-cover' );
 
 	// Only animate when in view.
 	const observer = new IntersectionObserver(

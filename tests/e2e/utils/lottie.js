@@ -105,20 +105,29 @@ function lottieAttribute( src, options = {}, size = null ) {
 /**
  * Block markup for an image, cover or media & text block with a Lottie animation.
  *
- * @param {string} type        One of 'image', 'cover' or 'media-text'.
- * @param {Object} lottie      The `lottie` block attribute.
- * @param {Object} size        Image size.
- * @param {number} size.width  Image width.
- * @param {number} size.height Image height.
- * @param {Object} cover       Cover block options.
- * @param {number} cover.dim   Overlay opacity, 0 to 100.
- * @return {string} Serialized block markup, in the element order the WordPress 6.8+ editor saves.
+ * @param {string}  type            One of 'image', 'cover' or 'media-text'.
+ * @param {Object}  lottie          The `lottie` block attribute.
+ * @param {Object}  size            Image size.
+ * @param {number}  size.width      Image width.
+ * @param {number}  size.height     Image height.
+ * @param {Object}  cover           Cover block options.
+ * @param {number}  cover.dim       Overlay opacity, 0 to 100.
+ * @param {boolean} cover.spanFirst Put the overlay before the image, as older saves and featured image covers do.
+ * @return {string} Serialized block markup, in the element order the WordPress 6.8+ editor saves unless `spanFirst` is set.
  */
-function blockMarkup( type, lottie, { width, height }, { dim = 0 } = {} ) {
+function blockMarkup(
+	type,
+	lottie,
+	{ width, height },
+	{ dim = 0, spanFirst = false } = {}
+) {
 	const img = placeholderImage( width, height );
 	const attrs = JSON.stringify( lottie );
 	if ( type === 'cover' ) {
-		return `<!-- wp:cover {"url":"${ img }","dimRatio":${ dim },"minHeight":400,"lottie":${ attrs }} --><div class="wp-block-cover" style="min-height:400px"><img class="wp-block-cover__image-background" alt="" src="${ img }" data-object-fit="cover"/><span aria-hidden="true" class="wp-block-cover__background has-background-dim-${ dim } has-background-dim"></span><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p><a href="#cover-link">Cover link</a></p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->`;
+		const background = `<img class="wp-block-cover__image-background" alt="" src="${ img }" data-object-fit="cover"/>`;
+		const overlay = `<span aria-hidden="true" class="wp-block-cover__background has-background-dim-${ dim } has-background-dim"></span>`;
+		const layers = spanFirst ? overlay + background : background + overlay;
+		return `<!-- wp:cover {"url":"${ img }","dimRatio":${ dim },"minHeight":400,"lottie":${ attrs }} --><div class="wp-block-cover" style="min-height:400px">${ layers }<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p><a href="#cover-link">Cover link</a></p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->`;
 	}
 	if ( type === 'media-text' ) {
 		return `<!-- wp:media-text {"mediaType":"image","lottie":${ attrs }} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="${ img }" width="${ width }" height="${ height }" alt=""/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Media and text</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->`;
