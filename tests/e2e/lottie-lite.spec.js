@@ -59,6 +59,10 @@ test.describe( 'Lottie Lite Plugin', () => {
 		await expect( page.locator( '#tabs-3-settings-view' ) ).toContainText(
 			'Lottie Animation'
 		);
+		await expect( page.getByLabel( 'Fit' ) ).toHaveValue( 'contain' );
+		await expect(
+			page.getByRole( 'option', { name: 'Show whole animation' } )
+		).toBeAttached();
 	} );
 
 	// @TODO complete tests once #10 is addressed.

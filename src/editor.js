@@ -184,6 +184,38 @@ function LottieAnimationPanel( BlockEdit ) {
 									  )
 							}
 						/>
+						<SelectControl
+							label={ __( 'Fit', 'lottie-lite' ) }
+							value={
+								lottie?.fit ||
+								( name === 'core/cover' ? 'cover' : 'contain' )
+							}
+							options={ [
+								{
+									label: __(
+										'Show whole animation',
+										'lottie-lite'
+									),
+									value: 'contain',
+								},
+								{
+									label: __(
+										'Fill, may crop',
+										'lottie-lite'
+									),
+									value: 'cover',
+								},
+							] }
+							onChange={ ( value ) =>
+								setAttributes( {
+									lottie: { ...lottie, fit: value },
+								} )
+							}
+							help={ __(
+								'Fill crops the animation to cover the whole area, like a cropped image.',
+								'lottie-lite'
+							) }
+						/>
 						{ lottie?.trigger !== 'hover' && (
 							<ToggleControl
 								label={ __( 'Loop', 'lottie-lite' ) }
@@ -428,6 +460,11 @@ function addAttribute( settings ) {
 					overlay: {
 						type: 'bool',
 						default: false,
+					},
+					fit: {
+						type: 'string',
+						enum: [ 'contain', 'cover' ],
+						description: 'How the animation fits its box',
 					},
 					loop: {
 						type: 'bool',

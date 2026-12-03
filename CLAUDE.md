@@ -199,6 +199,7 @@ The `lottie` attribute added to supported blocks contains:
   loop: boolean,                     // Animation looping
   bounce: boolean,                   // Reverse playback mode
   reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'hide'
+  fit?: 'contain' | 'cover'          // Unset: cover for Cover blocks, contain otherwise
 }
 ```
 
@@ -219,7 +220,7 @@ Frontend runtime (`src/lottie.js`):
 ### Cover Block Special Handling
 
 Cover blocks (`core/cover`) require special treatment:
-- Use `layout: { fit: 'cover', align: [0.5, 0.5] }` for DotLottie config
+- Default to `layout: { fit: 'cover', align: [0.5, 0.5] }` for DotLottie config; other blocks default to contain. The block's `fit` setting overrides either default
 - Don't set `aspectRatio` on canvas (let it fill container)
 - Manually set canvas dimensions from getBoundingClientRect
 - Apply z-index layering (canvas z-index: 0, inner-container z-index: 1)

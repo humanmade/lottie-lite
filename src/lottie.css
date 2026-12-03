@@ -14,12 +14,8 @@
 [class*="wp-block-"][data-lottie] canvas {
 	opacity: 0;
 	position: absolute;
-	top: 50%;
-	left: 50%;
-	translate: 0 0;
-	transform: translate(-50%, -50%);
-	width: 100%;
-	max-height: 100%;
+	top: 0;
+	left: 0;
 }
 
 .wp-block-cover[data-lottie] canvas {
@@ -27,11 +23,6 @@
 	z-index: 0;
 	width: 100%;
 	height: 100%;
-	max-height: none;
-	top: 0;
-	left: 0;
-	transform: none;
-	translate: none;
 }
 
 .wp-block-cover[data-lottie] .wp-block-cover__inner-container {

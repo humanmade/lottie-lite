@@ -1,4 +1,4 @@
-/* global IntersectionObserver, requestAnimationFrame */
+/* global IntersectionObserver, ResizeObserver, requestAnimationFrame */
 
 import './utils/wasm';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
@@ -115,6 +115,31 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	let loaded = false;
 	let started = false;
 
+	// Media & Text saved with "crop to fill" shows the image as the figure's background.
+	const fillsMedia = lottie.classList.contains( 'is-image-fill' );
+
+	// Sizes and positions the canvas to cover the image.
+	function placeCanvas() {
+		if ( fillsMedia ) {
+			canvas.style.left = '0';
+			canvas.style.top = '0';
+			canvas.style.width = '100%';
+			canvas.style.height = '100%';
+			return;
+		}
+
+		canvas.style.left = `${ img.offsetLeft }px`;
+		canvas.style.top = `${ img.offsetTop }px`;
+		canvas.style.width = `${ img.offsetWidth }px`;
+		canvas.style.height = `${ img.offsetHeight }px`;
+	}
+
+	if ( ! isCoverBlock ) {
+		const resizeObserver = new ResizeObserver( placeCanvas );
+		resizeObserver.observe( img );
+		resizeObserver.observe( lottie );
+	}
+
 	// Only animate when in view.
 	const observer = new IntersectionObserver(
 		( entries ) => {
@@ -184,18 +209,10 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				lottie.classList.add( 'lottie-img-hidden' );
 			}
 
-			// Extract intrinsic width & height.
-			// For cover blocks, don't set aspect ratio - let it fill the container
 			if ( ! isCoverBlock ) {
-				if ( current.width && current.height ) {
-					canvas.style.aspectRatio = `${ breakpoint.width } / ${ breakpoint.height }`;
-				} else {
-					const dims = canvas.getBoundingClientRect();
-					canvas.style.aspectRatio = `${ dims.width } / ${ dims.height }`;
-				}
+				placeCanvas();
 			}
 
-			// For cover blocks, use 'cover' fit to fill the entire canvas
 			const lottieConfig = {
 				canvas,
 				src: current.src,
@@ -203,7 +220,9 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				renderConfig: getRenderConfig(),
 			};
 
-			if ( isCoverBlock ) {
+			// Crop the animation to fill the box when the block asks for it.
+			const fit = config.fit || ( isCoverBlock ? 'cover' : 'contain' );
+			if ( fit === 'cover' ) {
 				lottieConfig.layout = {
 					fit: 'cover',
 					align: [ 0.5, 0.5 ],
@@ -273,7 +292,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	redrawOnPixelRatioChange( () => dotLottie );
 
 	window.addEventListener( 'resize', () => {
-		requestAnimationFrame( setAnimation );
+		requestAnimationFrame( () => {
+			if ( ! isCoverBlock ) {
+				placeCanvas();
+			}
+			setAnimation();
+		} );
 	} );
 
 	if ( ! isLazy ) {
