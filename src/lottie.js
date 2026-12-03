@@ -57,54 +57,11 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	// Default: 'hide' (for backward compatibility)
 	const fallback = config.reducedMotionFallback || 'hide';
 
+	const stillFrame =
+		prefersReducedMotion &&
+		( fallback === 'show-first-frame' || fallback === 'show-last-frame' );
+
 	if ( prefersReducedMotion ) {
-		if (
-			fallback === 'show-first-frame' ||
-			fallback === 'show-last-frame'
-		) {
-			lottie.classList.add( 'lottie-img-hidden' );
-			lottie.classList.add( 'lottie-lite-reduced-motion-container' );
-			const canvas = document.createElement( 'canvas' );
-			canvas.id = config.id;
-
-			canvas.style.opacity = 1.0;
-			canvas.style.width = img.style.width || '100%';
-			canvas.style.height = img.style.height || '100%';
-
-			if ( lottie.classList.contains( 'wp-block-cover' ) ) {
-				// Keep the canvas below the overlay and inner container.
-				img.after( canvas );
-			} else {
-				img.parentElement.appendChild( canvas );
-			}
-			let breakpoint = null;
-			config.breakpoints.forEach( ( bp ) => {
-				if ( bp.minWidth < window.innerWidth ) {
-					breakpoint = bp;
-				}
-			} );
-			if ( breakpoint ) {
-				const dotLottie = new DotLottie( {
-					canvas,
-					src: breakpoint.src,
-					autoplay: false,
-					loop: false,
-					renderConfig: getRenderConfig(),
-				} );
-				redrawOnPixelRatioChange( () => dotLottie );
-				dotLottie.addEventListener( 'load', () => {
-					if ( fallback === 'show-first-frame' ) {
-						const firstFrame = 0;
-						dotLottie.setFrame( firstFrame );
-					} else if ( fallback === 'show-last-frame' ) {
-						const lastFrame = dotLottie.totalFrames - 1;
-						dotLottie.setFrame( lastFrame );
-					}
-					dotLottie.pause();
-				} );
-			}
-			return;
-		}
 		if ( fallback === 'hide' ) {
 			// Show static image, do not initialize animation
 			lottie.classList.remove( 'lottie-img-hidden' );
@@ -134,17 +91,22 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		lottie.classList.add( 'lottie-img-hidden' );
 	}
 
+	// Styling hook for the still frame shown under reduced motion.
+	if ( stillFrame ) {
+		lottie.classList.add( 'lottie-lite-reduced-motion-container' );
+	}
+
 	const playerConfig = {
 		mode: 'forward',
-		autoplay: ! config.trigger || config.trigger === '',
+		autoplay: ! stillFrame && ( ! config.trigger || config.trigger === '' ),
 		loop: false,
 	};
 
-	if ( config?.trigger !== 'hover' ) {
+	if ( ! stillFrame && config?.trigger !== 'hover' ) {
 		playerConfig.loop = config?.loop ?? true;
 	}
 
-	if ( config?.bounce ) {
+	if ( ! stillFrame && config?.bounce ) {
 		playerConfig.mode = 'bounce';
 	}
 
@@ -163,7 +125,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 						setAnimation();
 					}
 
-					if ( ! config.trigger && ! started && dotLottie ) {
+					if (
+						! stillFrame &&
+						! config.trigger &&
+						! started &&
+						dotLottie
+					) {
 						started = true;
 						if ( dotLottie.isLoaded ) {
 							dotLottie.play();
@@ -245,6 +212,18 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 			dotLottie = new DotLottie( lottieConfig );
 
+			if ( stillFrame ) {
+				const player = dotLottie;
+				player.addEventListener( 'load', () => {
+					player.setFrame(
+						fallback === 'show-first-frame'
+							? 0
+							: player.totalFrames - 1
+					);
+					player.pause();
+				} );
+			}
+
 			// Set a JS accessible reference on the elements.
 			canvas.lottie = dotLottie;
 			lottie.lottie = dotLottie;
@@ -268,7 +247,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		}
 	}
 
-	if ( config.trigger === 'click' ) {
+	if ( ! stillFrame && config.trigger === 'click' ) {
 		img.parentElement.addEventListener( 'click', () => {
 			if ( dotLottie?.isLoaded ) {
 				dotLottie.play();
@@ -276,7 +255,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		} );
 	}
 
-	if ( config.trigger === 'hover' ) {
+	if ( ! stillFrame && config.trigger === 'hover' ) {
 		img.parentElement.addEventListener( 'mouseenter', () => {
 			if ( dotLottie?.isLoaded ) {
 				dotLottie.setMode( 'forward' );
