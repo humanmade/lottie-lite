@@ -86,7 +86,7 @@ async function expectImageShown( page ) {
 }
 
 test.describe( 'Breakpoints', () => {
-	let url;
+	const urls = {};
 
 	test.beforeAll( async ( { browser }, testInfo ) => {
 		const context = await browser.newContext( {
@@ -105,16 +105,24 @@ test.describe( 'Breakpoints', () => {
 			overlay: false,
 			loop: true,
 		} );
-		const response = await page.request.post( '/?rest_route=/wp/v2/posts', {
-			headers: { 'X-WP-Nonce': nonce },
-			data: {
-				title: 'Lottie breakpoints',
-				status: 'publish',
-				content: `<!-- wp:image {"lottie":${ lottie }} --><figure class="wp-block-image"><img src="${ image }" width="400" height="400" alt=""/></figure><!-- /wp:image -->`,
-			},
-		} );
-		expect( response.ok() ).toBeTruthy();
-		url = ( await response.json() ).link;
+		for ( const [ name, loading ] of [
+			[ 'eager', '' ],
+			[ 'lazy', ' loading="lazy"' ],
+		] ) {
+			const response = await page.request.post(
+				'/?rest_route=/wp/v2/posts',
+				{
+					headers: { 'X-WP-Nonce': nonce },
+					data: {
+						title: `Lottie breakpoints ${ name }`,
+						status: 'publish',
+						content: `<!-- wp:image {"lottie":${ lottie }} --><figure class="wp-block-image"><img src="${ image }" width="400" height="400" alt=""${ loading }/></figure><!-- /wp:image -->`,
+					},
+				}
+			);
+			expect( response.ok() ).toBeTruthy();
+			urls[ name ] = ( await response.json() ).link;
+		}
 		await context.close();
 	} );
 
@@ -122,7 +130,7 @@ test.describe( 'Breakpoints', () => {
 		page,
 	} ) => {
 		await page.setViewportSize( WIDE );
-		await page.goto( url );
+		await page.goto( urls.eager );
 		await expectAnimationShown( page );
 
 		await page.setViewportSize( NARROW );
@@ -136,10 +144,28 @@ test.describe( 'Breakpoints', () => {
 		page,
 	} ) => {
 		await page.setViewportSize( NARROW );
-		await page.goto( url );
+		await page.goto( urls.eager );
 		await expectImageShown( page );
 
 		await page.setViewportSize( WIDE );
 		await expectAnimationShown( page );
+	} );
+
+	test( 'lazy image below its breakpoint loads without errors once widened', async ( {
+		page,
+	} ) => {
+		const errors = [];
+		page.on( 'pageerror', ( error ) => errors.push( error.message ) );
+		await page.setViewportSize( NARROW );
+		await page.goto( urls.lazy );
+		await expect( page.locator( '[data-lottie] img' ) ).toHaveAttribute(
+			'loading',
+			'lazy'
+		);
+		await expectImageShown( page );
+
+		await page.setViewportSize( WIDE );
+		await expectAnimationShown( page );
+		expect( errors ).toEqual( [] );
 	} );
 } );
