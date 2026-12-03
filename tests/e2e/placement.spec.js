@@ -136,6 +136,27 @@ test.describe( 'Animation placement', () => {
 		lottieAttribute( colourAnimation( LARGE.width, LARGE.height ) ),
 		LARGE
 	);
+	contents[ 'image-caption' ] = blockMarkup(
+		'image',
+		lottieAttribute(
+			colourAnimation( SMALL.width, SMALL.height ),
+			{},
+			SMALL
+		),
+		SMALL
+	).replace(
+		'</figure>',
+		'<figcaption class="wp-element-caption">Caption</figcaption></figure>'
+	);
+	contents[ 'image-link' ] = blockMarkup(
+		'image',
+		lottieAttribute(
+			colourAnimation( SMALL.width, SMALL.height ),
+			{},
+			SMALL
+		),
+		SMALL
+	).replace( /(<img [^>]*>)/, '<a href="#image-link">$1</a>' );
 
 	let links;
 	test.beforeAll( async ( { browser }, testInfo ) => {
@@ -176,10 +197,7 @@ test.describe( 'Animation placement', () => {
 		}
 	}
 
-	// Known bug: the canvas fills the figure, not the image, so the animation
-	// is centred in the container instead of over the image.
 	test( 'image block narrower than its container', async ( { page } ) => {
-		test.fail();
 		await page.goto( links[ 'image-small' ] );
 		await waitForPlayers( page );
 		const result = await layout( page );
@@ -203,15 +221,50 @@ test.describe( 'Animation placement', () => {
 		} );
 	}
 
-	// Known bug: the plugin stores no width or height for .lottie uploads, and
-	// without them the canvas takes the 2:1 shape of an unsized canvas.
 	test( 'animation with no stored size matches the image', async ( {
 		page,
 	} ) => {
-		test.fail();
 		await page.goto( links[ 'image-no-size' ] );
 		await waitForPlayers( page );
 		const result = await layout( page );
 		expectSameBox( result.canvas, result.img );
+	} );
+
+	test( 'image block with a caption', async ( { page } ) => {
+		await page.goto( links[ 'image-caption' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expectSameBox( result.canvas, result.img );
+	} );
+
+	test( 'linked image block', async ( { page } ) => {
+		await page.goto( links[ 'image-link' ] );
+		await waitForPlayers( page );
+		const result = await layout( page );
+		expectSameBox( result.canvas, result.img );
+		expect(
+			await page.evaluate(
+				() => !! document.querySelector( 'a > canvas' )
+			)
+		).toBe( true );
+	} );
+
+	test( 'canvas follows the image when the viewport shrinks', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'image-small' ] );
+		await waitForPlayers( page );
+		const before = await layout( page );
+		expectSameBox( before.canvas, before.img );
+
+		await page.setViewportSize( { width: 360, height: 900 } );
+		await expect
+			.poll( async () => {
+				const { canvas, img } = await layout( page );
+				return [ 'x', 'y', 'width', 'height' ].every(
+					( key ) => Math.abs( canvas[ key ] - img[ key ] ) <= 2
+				);
+			} )
+			.toBe( true );
 	} );
 } );

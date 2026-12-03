@@ -1,4 +1,4 @@
-/* global IntersectionObserver, requestAnimationFrame */
+/* global IntersectionObserver, ResizeObserver, requestAnimationFrame */
 
 import './utils/wasm';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
@@ -115,6 +115,33 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	let loaded = false;
 	let started = false;
 
+	// Sizes and positions the canvas to cover the image, relative to the canvas's containing block.
+	function placeCanvas() {
+		const parent = canvas.offsetParent;
+
+		if ( ! parent ) {
+			return;
+		}
+
+		const imgBox = img.getBoundingClientRect();
+		const parentBox = parent.getBoundingClientRect();
+
+		canvas.style.left = `${
+			imgBox.left - parentBox.left - parent.clientLeft
+		}px`;
+		canvas.style.top = `${
+			imgBox.top - parentBox.top - parent.clientTop
+		}px`;
+		canvas.style.width = `${ imgBox.width }px`;
+		canvas.style.height = `${ imgBox.height }px`;
+	}
+
+	if ( ! isCoverBlock ) {
+		const resizeObserver = new ResizeObserver( placeCanvas );
+		resizeObserver.observe( img );
+		resizeObserver.observe( lottie );
+	}
+
 	// Only animate when in view.
 	const observer = new IntersectionObserver(
 		( entries ) => {
@@ -184,15 +211,8 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 				lottie.classList.add( 'lottie-img-hidden' );
 			}
 
-			// Extract intrinsic width & height.
-			// For cover blocks, don't set aspect ratio - let it fill the container
 			if ( ! isCoverBlock ) {
-				if ( current.width && current.height ) {
-					canvas.style.aspectRatio = `${ breakpoint.width } / ${ breakpoint.height }`;
-				} else {
-					const dims = canvas.getBoundingClientRect();
-					canvas.style.aspectRatio = `${ dims.width } / ${ dims.height }`;
-				}
+				placeCanvas();
 			}
 
 			// For cover blocks, use 'cover' fit to fill the entire canvas
@@ -273,7 +293,12 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	redrawOnPixelRatioChange( () => dotLottie );
 
 	window.addEventListener( 'resize', () => {
-		requestAnimationFrame( setAnimation );
+		requestAnimationFrame( () => {
+			if ( ! isCoverBlock ) {
+				placeCanvas();
+			}
+			setAnimation();
+		} );
 	} );
 
 	if ( ! isLazy ) {
