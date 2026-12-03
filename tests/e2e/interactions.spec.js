@@ -99,11 +99,23 @@ test.describe( 'Playback settings', () => {
 			.poll( () => player( page, 'currentFrame' ) )
 			.toBeGreaterThan( 0 );
 
+		// Let the forward pass finish, then leave: it plays back towards frame 0.
+		await expect
+			.poll( () => player( page, 'isPlaying' ), { timeout: 5000 } )
+			.toBe( false );
+		const leftAt = await player( page, 'currentFrame' );
 		await page.mouse.move( 1, 1 );
 		await expect.poll( () => player( page, 'mode' ) ).toBe( 'reverse' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeLessThan( leftAt - 5 );
 
+		const reenteredAt = await player( page, 'currentFrame' );
 		await canvas.hover();
 		await expect.poll( () => player( page, 'mode' ) ).toBe( 'forward' );
+		await expect
+			.poll( () => player( page, 'currentFrame' ) )
+			.toBeGreaterThan( reenteredAt );
 	} );
 
 	test( 'loop off stops on the last frame after one play', async ( {
