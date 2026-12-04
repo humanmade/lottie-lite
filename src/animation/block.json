@@ -1,0 +1,29 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "lottie-lite/animation",
+	"title": "Lottie Animation",
+	"category": "media",
+	"description": "Show a Lottie animation from a .json or .lottie file.",
+	"keywords": [ "lottie", "animation", "dotlottie" ],
+	"textdomain": "lottie-lite",
+	"attributes": {
+		"lottie": {
+			"type": "object"
+		},
+		"alt": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"align": [ "wide", "full" ],
+		"html": false,
+		"spacing": {
+			"margin": true
+		},
+		"dimensions": {
+			"aspectRatio": true
+		}
+	}
+}
