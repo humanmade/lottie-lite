@@ -3,23 +3,54 @@
 [![Playwright Tests](https://github.com/humanmade/lottie-lite/actions/workflows/playwright-tests.yml/badge.svg)](https://github.com/humanmade/lottie-lite/actions/workflows/playwright-tests.yml)
 [![Lint](https://github.com/humanmade/lottie-lite/actions/workflows/lint.yml/badge.svg)](https://github.com/humanmade/lottie-lite/actions/workflows/lint.yml)
 
-Adds support for Lottie animations as an enhancement to the following blocks:
+Lottie Lite adds Lottie animations to WordPress, as a block of their own or on top of your images.
 
-- Core image block
-- Core cover block
-- Core media & text block
+https://github.com/user-attachments/assets/9c959338-645b-4df8-a950-68ac46b759a2
 
-Allows overlaying or replacing the image with an animation.
+Demo animations: [Funky chicken](https://github.com/LottieFiles/dotlottie-web/blob/d99783c7ee832246b4250e7afd1e94e67489b6d8/fixtures/lottie/funky_chicken.json) and [Guitar](https://github.com/LottieFiles/dotlottie-web/blob/d99783c7ee832246b4250e7afd1e94e67489b6d8/fixtures/lottie/guitar.json) from [LottieFiles/dotlottie-web](https://github.com/LottieFiles/dotlottie-web), used under the [MIT licence](https://github.com/LottieFiles/dotlottie-web/blob/d99783c7ee832246b4250e7afd1e94e67489b6d8/LICENSE).
 
-It also adds a Lottie Animation block for showing an animation on its own, without an image. The block has the same settings as the image blocks, except Overlay, plus alternative text. With reduced motion turned on, it shows the first frame by default. Its media library only lists Lottie animations (`.json` and `.lottie` files).
+[**🎮 Try it on WordPress Playground**](https://playground.wordpress.net/#eyJsYW5kaW5nUGFnZSI6Ii93cC1hZG1pbi8iLCJwcmVmZXJyZWRWZXJzaW9ucyI6eyJwaHAiOiI4LjMiLCJ3cCI6ImxhdGVzdCJ9LCJzdGVwcyI6W3sicGx1Z2luWmlwRmlsZSI6eyJyZXNvdXJjZSI6InVybCIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9odW1hbm1hZGUvbG90dGllLWxpdGUvYXJjaGl2ZS9yZWZzL2hlYWRzL3JlbGVhc2UuemlwIn0sIm9wdGlvbnMiOnsiYWN0aXZhdGUiOnRydWV9LCJzdGVwIjoiaW5zdGFsbFBsdWdpbiJ9LHsic3RlcCI6ImxvZ2luIiwidXNlcm5hbWUiOiJhZG1pbiIsInBhc3N3b3JkIjoicGFzc3dvcmQifV19)
 
-[**🎮 Try it on WordPress Playground**](https://playground.wordpress.net/#eyJsYW5kaW5nUGFnZSI6Ii93cC1hZG1pbi8iLCJwcmVmZXJyZWRWZXJzaW9ucyI6eyJwaHAiOiI4LjMiLCJ3cCI6IjYuOCJ9LCJzdGVwcyI6W3sicGx1Z2luWmlwRmlsZSI6eyJyZXNvdXJjZSI6InVybCIsInVybCI6Imh0dHBzOi8vZ2l0aHViLmNvbS9odW1hbm1hZGUvbG90dGllLWxpdGUvYXJjaGl2ZS9yZWZzL2hlYWRzL3JlbGVhc2UuemlwIn0sIm9wdGlvbnMiOnsiYWN0aXZhdGUiOnRydWV9LCJzdGVwIjoiaW5zdGFsbFBsdWdpbiJ9LHsic3RlcCI6ImxvZ2luIiwidXNlcm5hbWUiOiJhZG1pbiIsInBhc3N3b3JkIjoicGFzc3dvcmQifV19)
+## Features
+
+- **Lottie Animation block.** Show an animation on its own, without an image. Add alternative text, use wide or full alignment, and let the block take its aspect ratio from the file.
+- **Image, Cover and Media & Text blocks.** Add an animation to the core blocks. The animation can overlay the image or replace it.
+- **`.json` and `.lottie` files.** Upload either format. The media library shows a live preview, and the Lottie Animation block has a media picker that lists only Lottie files.
+- **Breakpoints.** Show a different animation at each screen width.
+- **Triggers.** Play automatically, on hover or on click. Click and hover also work with the keyboard when the Lottie Animation block has alternative text.
+- **Loop and bounce.** Repeat the animation, and play it backwards at the end.
+- **Fit.** Show the whole animation, or fill the area and crop the edges.
+- **Reduced motion.** For visitors who prefer less motion, choose no change, the first frame, the last frame, a chosen frame (set with a slider) or hide the animation. The Lottie Animation block shows the first frame by default. The other blocks hide the animation and show the image.
+- **Performance.** Animations load lazily and pause when they are off screen.
+
+## Usage
+
+### Add an animation on its own
+
+1. Add the **Lottie Animation** block to a post or page.
+2. Upload a `.json` or `.lottie` file, or pick one from the media library.
+3. Add alternative text that describes the animation.
+4. Choose the interaction, loop, fit and reduced motion settings in the block sidebar.
+
+### Add an animation to an image
+
+1. Select an Image, Cover or Media & Text block.
+2. Open the **Lottie Animation** panel in the block sidebar.
+3. Choose an animation file.
+4. Turn on **Overlay** to show the animation over the image. Turn it off to replace the image.
+5. To change the animation at other screen widths, add a breakpoint and choose another file.
 
 ## Installation
 
-1. Download the plugin from the [GitHub repository](https://github.com/humanmade/lottie-lite).
-2. Upload the plugin to your site's `wp-content/plugins` directory.
-3. Activate the plugin from the WordPress admin.
+Download the latest ZIP from the [Releases page](https://github.com/humanmade/lottie-lite/releases). In WordPress, go to **Plugins > Add New Plugin > Upload Plugin**, upload the ZIP and activate the plugin.
+
+You can also install the plugin with Composer:
+
+```bash
+composer require humanmade/lottie-lite
+```
+
+The package type is `wordpress-plugin`, so [composer/installers](https://github.com/composer/installers) places it in your plugins directory. Activate it from the WordPress admin.
 
 ## Development
 
