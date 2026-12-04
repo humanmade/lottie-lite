@@ -19,13 +19,11 @@ wp.media.view.Attachment.Library = AttachmentView.extend( {
 		}
 
 		const canvas = document.createElement( 'canvas' );
-		canvas.style.aspectRatio = '1/1';
 		canvas.style.width = '100%';
 		canvas.style.height = '100%';
 		canvas.style.position = 'absolute';
 		canvas.style.inset = '0 0 0 0';
 		canvas.style.backgroundColor = '#fff';
-		img.parentElement.style.minWidth = '150px';
 		img.parentElement.appendChild( canvas );
 		img.parentElement.removeChild( img );
 

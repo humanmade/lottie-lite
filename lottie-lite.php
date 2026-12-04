@@ -107,7 +107,71 @@ add_action( 'init', function () {
 			'handle' => 'lottie-lite',
 		]
 	);
+	wp_enqueue_block_style(
+		'lottie-lite/animation',
+		[
+			'handle' => 'lottie-lite',
+		]
+	);
 } );
+
+add_action( 'init', function () {
+	register_block_type( __DIR__ . '/build/animation', [
+		'render_callback' => __NAMESPACE__ . '\\render_animation_block',
+	] );
+} );
+
+/**
+ * Renders the standalone animation block as an empty wrapper that the frontend script fills.
+ *
+ * @param array $attributes The block attributes.
+ * @return string The block markup, or an empty string if there is no animation.
+ */
+function render_animation_block( array $attributes ) : string {
+	$breakpoints = array_filter(
+		(array) ( $attributes['lottie']['breakpoints'] ?? [] ),
+		function ( $breakpoint ) : bool {
+			return is_array( $breakpoint ) && ! empty( $breakpoint['src'] );
+		}
+	);
+
+	if ( ! $breakpoints ) {
+		return '';
+	}
+
+	usort( $breakpoints, function ( $a, $b ) {
+		return ( $a['minWidth'] ?? 0 ) <=> ( $b['minWidth'] ?? 0 );
+	} );
+
+	$extra = [];
+	$file_id = (int) ( $breakpoints[0]['file'] ?? 0 );
+	$metadata = $file_id > 0 ? wp_get_attachment_metadata( $file_id ) : [];
+
+	if (
+		isset( $metadata['width'], $metadata['height'] )
+		&& is_numeric( $metadata['width'] )
+		&& is_numeric( $metadata['height'] )
+		&& $metadata['width'] > 0
+		&& $metadata['height'] > 0
+	) {
+		$extra['style'] = sprintf(
+			'--lottie-lite-aspect-ratio:%d / %d;',
+			(int) $metadata['width'],
+			(int) $metadata['height']
+		);
+	}
+
+	$alt = trim( (string) ( $attributes['alt'] ?? '' ) );
+
+	if ( $alt !== '' ) {
+		$extra['role'] = 'img';
+		$extra['aria-label'] = $alt;
+	} else {
+		$extra['aria-hidden'] = 'true';
+	}
+
+	return sprintf( '<div %s></div>', get_block_wrapper_attributes( $extra ) );
+}
 
 /**
  * Filters the content of a single block.
@@ -117,7 +181,21 @@ add_action( 'init', function () {
  * @return string The block content.
  */
 add_filter( 'render_block', static function( string $block_content, array $block ) : string {
+	$has_image = $block['blockName'] !== 'lottie-lite/animation';
+
 	if ( empty( $block['attrs']['lottie'] ) || empty( $block['attrs']['lottie']['breakpoints'] ) ) {
+		return $block_content;
+	}
+
+	// Skip breakpoints that have no animation.
+	$block['attrs']['lottie']['breakpoints'] = array_values( array_filter(
+		(array) $block['attrs']['lottie']['breakpoints'],
+		function ( $breakpoint ) : bool {
+			return is_array( $breakpoint ) && ! empty( $breakpoint['src'] );
+		}
+	) );
+
+	if ( ! $block['attrs']['lottie']['breakpoints'] ) {
 		return $block_content;
 	}
 
@@ -125,11 +203,14 @@ add_filter( 'render_block', static function( string $block_content, array $block
 	wp_enqueue_script( 'lottie-lite' );
 
 	usort( $block['attrs']['lottie']['breakpoints'], function ( $a, $b ) {
-		return $a['minWidth'] <=> $b['minWidth'];
+		return ( $a['minWidth'] ?? 0 ) <=> ( $b['minWidth'] ?? 0 );
 	} );
 
 	foreach ( $block['attrs']['lottie']['breakpoints'] as $i => $breakpoint ) {
-		$metadata = wp_get_attachment_metadata( $breakpoint['file'] );
+		if ( (int) ( $breakpoint['file'] ?? 0 ) <= 0 ) {
+			continue;
+		}
+		$metadata = wp_get_attachment_metadata( (int) $breakpoint['file'] );
 		if ( isset( $metadata['width'] ) && $metadata['height'] ) {
 			$block['attrs']['lottie']['breakpoints'][ $i ]['width'] = $metadata['width'];
 			$block['attrs']['lottie']['breakpoints'][ $i ]['height'] = $metadata['height'];
@@ -143,7 +224,7 @@ add_filter( 'render_block', static function( string $block_content, array $block
 	$block = new WP_HTML_Tag_Processor( $block_content );
 	if ( $block->next_tag() ) {
 		$block->set_attribute( 'data-lottie', wp_json_encode( $data ) );
-		if ( empty( $data['overlay'] ) ) {
+		if ( $has_image && empty( $data['overlay'] ) ) {
 			$block->add_class( 'lottie-img-hidden' );
 		}
 	}
@@ -384,3 +465,51 @@ add_filter( 'wp_generate_attachment_metadata', function( array $metadata, int $a
 
 	return $metadata;
 }, 10, 3  );
+
+const LOTTIE_QUERY_TYPE = 'video/lottie+json';
+
+/**
+ * Limits media library queries for the Lottie type to Lottie files.
+ *
+ * @param array $query Query args for the attachments request.
+ * @return array Query args for the attachments request.
+ */
+add_filter( 'ajax_query_attachments_args', function( array $query ) : array {
+	$types = $query['post_mime_type'] ?? [];
+
+	if ( is_string( $types ) ) {
+		$types = explode( ',', $types );
+	}
+
+	$types = array_map( 'trim', array_map( 'strval', (array) $types ) );
+
+	if ( ! in_array( LOTTIE_QUERY_TYPE, $types, true ) ) {
+		return $query;
+	}
+
+	$query['post_mime_type'] = [ 'application/json', 'application/zip' ];
+
+	$lottie_query = [
+		'relation' => 'OR',
+		[
+			'key' => '_wp_attachment_metadata',
+			'value' => '"isLottie";b:1;',
+			'compare' => 'LIKE',
+		],
+		[
+			'key' => '_wp_attached_file',
+			'value' => '\\.lottie$',
+			'compare' => 'REGEXP',
+		],
+	];
+
+	$query['meta_query'] = empty( $query['meta_query'] )
+		? $lottie_query
+		: [
+			'relation' => 'AND',
+			$query['meta_query'],
+			$lottie_query,
+		];
+
+	return $query;
+} );
