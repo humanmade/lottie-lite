@@ -2,6 +2,7 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	BlockControls,
+	BlockIcon,
 	InspectorControls,
 	MediaPlaceholder,
 	MediaReplaceFlow,
@@ -47,7 +48,7 @@ function Placeholder( { onSelect, onError } ) {
 	return (
 		<div { ...useBlockProps() }>
 			<MediaPlaceholder
-				icon={ LottieIcon }
+				icon={ <BlockIcon icon={ LottieIcon } /> }
 				labels={ {
 					title: __( 'Lottie Animation', 'lottie-lite' ),
 					instructions: __(
