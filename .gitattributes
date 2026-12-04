@@ -16,5 +16,6 @@
 /package-lock.json export-ignore
 /composer.json export-ignore
 /CLAUDE.md export-ignore
+/AGENTS.md export-ignore
 /RELEASE.md export-ignore
 /README.md export-ignore

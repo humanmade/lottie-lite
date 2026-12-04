@@ -12,7 +12,7 @@
 		"lint:css": "wp-scripts lint-style",
 		"lint:js": "wp-scripts lint-js",
 		"plugin-zip": "wp-scripts plugin-zip",
-		"playground:start": "npx @wp-playground/cli server --blueprint=blueprint.json --port=9400 --auto-mount",
+		"playground:start": "npx @wp-playground/cli server --blueprint=blueprint.json --wp=7.1 --php=8.3 --port=9400 --auto-mount",
 		"test:e2e": "wp-scripts test-playwright",
 		"test:e2e:debug": "wp-scripts test-playwright --debug",
 		"test:e2e:watch": "wp-scripts test-playwright --watch"
