@@ -1,3 +1,4 @@
+import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { MediaUpload, MediaUploadCheck } from '@wordpress/block-editor';
 import {
@@ -11,9 +12,11 @@ import {
 import { LOTTIE_ALLOWED_TYPES } from '../utils/media';
 import { useDotLottie } from '../utils/use-dot-lottie';
 
-function Animation( { src } ) {
+function Animation( { src, frame, onLoad } ) {
 	const containerRef = useDotLottie( {
 		src,
+		frame,
+		onLoad,
 		style: { aspectRatio: '4/3', width: '100%', height: 'auto' },
 	} );
 
@@ -37,6 +40,16 @@ export function LottieSettings( { lottie, onChange, blockName } ) {
 	const breakpoints = lottie?.breakpoints || [];
 
 	const update = ( changes ) => onChange( { ...lottie, ...changes } );
+
+	// The first animation with a file is the one whose length sets the frame slider's range.
+	const previewSrc = breakpoints.find(
+		( breakpoint ) => breakpoint.src
+	)?.src;
+	const [ preview, setPreview ] = useState( null );
+	const totalFrames =
+		preview && preview.src === previewSrc ? preview.totalFrames : 0;
+	const showsFrame = lottie?.reducedMotionFallback === 'show-frame';
+	const stillFrame = showsFrame ? lottie.reducedMotionFrame ?? 0 : undefined;
 
 	const updateBreakpoint = ( index, changes ) =>
 		update( {
@@ -89,6 +102,13 @@ export function LottieSettings( { lottie, onChange, blockName } ) {
 						value: 'show-last-frame',
 					},
 					{
+						label: __(
+							'Show a chosen frame (static)',
+							'lottie-lite'
+						),
+						value: 'show-frame',
+					},
+					{
 						label: isAnimationBlock
 							? __( 'Hide animation', 'lottie-lite' )
 							: __(
@@ -106,6 +126,23 @@ export function LottieSettings( { lottie, onChange, blockName } ) {
 					'lottie-lite'
 				) }
 			/>
+			{ showsFrame && totalFrames > 0 && (
+				<RangeControl
+					label={ __( 'Frame', 'lottie-lite' ) }
+					value={ lottie.reducedMotionFrame ?? 0 }
+					min={ 0 }
+					max={ totalFrames - 1 }
+					step={ 1 }
+					onChange={ ( value ) =>
+						update( { reducedMotionFrame: value ?? 0 } )
+					}
+					help={ __(
+						'The frame shown instead of the animation.',
+						'lottie-lite'
+					) }
+					__nextHasNoMarginBottom
+				/>
+			) }
 			{ ! isAnimationBlock && (
 				<ToggleControl
 					label={ __( 'Overlay', 'lottie-lite' ) }
@@ -219,6 +256,19 @@ export function LottieSettings( { lottie, onChange, blockName } ) {
 						/>
 					</PanelRow>
 					<div style={ { marginBlockEnd: '1rem' } }>
+						<Animation
+							src={ breakpoint.src }
+							frame={ stillFrame }
+							onLoad={
+								breakpoint.src === previewSrc
+									? ( player ) =>
+											setPreview( {
+												src: previewSrc,
+												totalFrames: player.totalFrames,
+											} )
+									: undefined
+							}
+						/>
 						<MediaUploadCheck>
 							<MediaUpload
 								onSelect={ ( media ) =>
@@ -230,18 +280,15 @@ export function LottieSettings( { lottie, onChange, blockName } ) {
 								allowedTypes={ LOTTIE_ALLOWED_TYPES }
 								value={ breakpoint.file }
 								render={ ( { open } ) => (
-									<>
-										<Animation src={ breakpoint.src } />
-										<Button
-											onClick={ open }
-											variant="secondary"
-										>
-											{ __(
-												'Select Animation',
-												'lottie-lite'
-											) }
-										</Button>
-									</>
+									<Button
+										onClick={ open }
+										variant="secondary"
+									>
+										{ __(
+											'Select Animation',
+											'lottie-lite'
+										) }
+									</Button>
 								) }
 							/>
 						</MediaUploadCheck>

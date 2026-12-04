@@ -311,6 +311,18 @@ ${ animationBlock( {
 		'animation-reduced-default': animationBlock(
 			lottieAttribute( colourAnimation( 400, 200 ) )
 		),
+		'animation-reduced-frame': animationBlock(
+			lottieAttribute( colourAnimation( 400, 200 ), {
+				reducedMotionFallback: 'show-frame',
+				reducedMotionFrame: 20,
+			} )
+		),
+		'animation-reduced-frame-past-end': animationBlock(
+			lottieAttribute( colourAnimation( 400, 200 ), {
+				reducedMotionFallback: 'show-frame',
+				reducedMotionFrame: 999,
+			} )
+		),
 		'animation-reduced-hide': animationBlock(
 			lottieAttribute( colourAnimation( 400, 200 ), {
 				reducedMotionFallback: 'hide',
@@ -499,6 +511,51 @@ test.describe( 'Animation block reduced motion', () => {
 		expect( currentFrame ).toBe( 0 );
 	} );
 
+	test( 'holds the chosen frame', async ( { page } ) => {
+		await page.goto( links[ 'animation-reduced-frame' ] );
+		await waitForPlayers( page );
+
+		const state = () =>
+			page.evaluate( () => {
+				const { lottie } = document.querySelector( '[data-lottie]' );
+				return {
+					isPlaying: lottie.isPlaying,
+					currentFrame: lottie.currentFrame,
+				};
+			} );
+		const before = await state();
+		expect( before.isPlaying ).toBe( false );
+		expect( before.currentFrame ).toBeGreaterThanOrEqual( 19 );
+		expect( before.currentFrame ).toBeLessThanOrEqual( 21 );
+
+		await page.waitForTimeout( 1500 );
+		const after = await state();
+		expect( after.isPlaying ).toBe( false );
+		expect( after.currentFrame ).toBeGreaterThanOrEqual( 19 );
+		expect( after.currentFrame ).toBeLessThanOrEqual( 21 );
+	} );
+
+	test( 'holds the last frame when the chosen frame is past the end', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'animation-reduced-frame-past-end' ] );
+		await waitForPlayers( page );
+
+		const { currentFrame, isPlaying, totalFrames } = await page.evaluate(
+			() => {
+				const { lottie } = document.querySelector( '[data-lottie]' );
+				return {
+					currentFrame: lottie.currentFrame,
+					isPlaying: lottie.isPlaying,
+					totalFrames: lottie.totalFrames,
+				};
+			}
+		);
+		expect( isPlaying ).toBe( false );
+		expect( currentFrame ).toBeGreaterThanOrEqual( totalFrames - 2 );
+		expect( currentFrame ).toBeLessThanOrEqual( totalFrames - 1 );
+	} );
+
 	test( 'hides the block when the fallback is hide', async ( { page } ) => {
 		await page.goto( links[ 'animation-reduced-hide' ] );
 
@@ -631,6 +688,259 @@ test.describe( 'Animation block editor', () => {
 			const breakpoint = await savedBreakpoint( index );
 			expect( breakpoint.src.startsWith( 'blob:' ) ).toBe( false );
 			expect( breakpoint.file ).toBeGreaterThan( 0 );
+		}
+	} );
+
+	test( 'chooses the frame shown under reduced motion', async ( {
+		page,
+		editor,
+	} ) => {
+		await page.setViewportSize( { width: 1440, height: 900 } );
+		await allowCrossOriginAssets( page );
+		await openNewPost( page );
+
+		await editor.insertBlock( { name: 'lottie-lite/animation' } );
+		const block = editor.canvas.locator(
+			'[data-type="lottie-lite/animation"]'
+		);
+		await block
+			.locator( 'input[type="file"]' )
+			.setInputFiles(
+				path.join( __dirname, 'fixtures', 'colour-v1.lottie' )
+			);
+		await expectCanvasDrawn( block.locator( 'canvas' ) );
+
+		await editor.openDocumentSettingsSidebar();
+		await editor.selectBlocks( block );
+		const blockTab = page.getByRole( 'tab', {
+			name: 'Block',
+			exact: true,
+		} );
+		if ( await blockTab.count() ) {
+			await blockTab.click();
+		}
+		const sidebar = page.locator( '.interface-complementary-area' );
+		const panel = sidebar.getByRole( 'button', {
+			name: 'Lottie Animation',
+		} );
+		// The open panels are remembered in the user's preferences, so leave the panel as it was found.
+		const openedPanel =
+			( await panel.getAttribute( 'aria-expanded' ) ) === 'false';
+		if ( openedPanel ) {
+			await panel.click();
+		}
+
+		await expect( sidebar.getByLabel( 'Frame' ) ).toHaveCount( 0 );
+		await sidebar
+			.getByLabel( 'Reduced motion fallback' )
+			.selectOption( 'show-frame' );
+
+		const frameInput = sidebar.getByRole( 'spinbutton', { name: 'Frame' } );
+		await expect( frameInput ).toBeVisible();
+		const max = Number( await frameInput.getAttribute( 'max' ) );
+		expect( max ).toBeGreaterThan( 1 );
+
+		const previewCanvas = sidebar.locator( 'canvas' ).first();
+		await expectCanvasDrawn( previewCanvas );
+		const centreColour = ( canvas ) =>
+			canvas.evaluate( ( element ) => {
+				const copy = element.ownerDocument.createElement( 'canvas' );
+				copy.width = element.width;
+				copy.height = element.height;
+				const context = copy.getContext( '2d' );
+				context.drawImage( element, 0, 0 );
+				return [
+					...context.getImageData(
+						Math.floor( element.width / 2 ),
+						Math.floor( element.height / 2 ),
+						1,
+						1
+					).data,
+				];
+			} );
+		const previewColour = () => centreColour( previewCanvas );
+		const distinctColours = async ( canvas ) => {
+			const seen = new Set();
+			for ( let i = 0; i < 6; i++ ) {
+				seen.add( ( await centreColour( canvas ) ).join() );
+				await page.waitForTimeout( 100 );
+			}
+			return seen.size;
+		};
+		const savedLottie = () =>
+			page.evaluate(
+				() =>
+					window.wp.data
+						.select( 'core/block-editor' )
+						.getBlocks()[ 0 ].attributes.lottie
+			);
+
+		// The animation fades from red to blue, so the colour tells which frame is shown.
+		await frameInput.fill( String( max ) );
+		await expect
+			.poll( async () => {
+				const [ r, , b ] = await previewColour();
+				return b > 200 && r < 60;
+			} )
+			.toBe( true );
+		await frameInput.fill( '0' );
+		await expect
+			.poll( async () => {
+				const [ r, , b ] = await previewColour();
+				return r > 200 && b < 60;
+			} )
+			.toBe( true );
+
+		await frameInput.fill( String( max ) );
+		await expect
+			.poll( async () => ( await savedLottie() ).reducedMotionFrame )
+			.toBe( max );
+		const saved = await savedLottie();
+		expect( saved.reducedMotionFallback ).toBe( 'show-frame' );
+
+		// The preview is paused: its colour holds still.
+		const held = await previewColour();
+		await page.waitForTimeout( 500 );
+		expect( await previewColour() ).toEqual( held );
+
+		// The editor canvas keeps animating.
+		await expect
+			.poll( () => distinctColours( block.locator( 'canvas' ) ), {
+				timeout: 10000,
+			} )
+			.toBeGreaterThan( 1 );
+
+		// Another option brings the Frame control back down and the preview plays again.
+		await sidebar
+			.getByLabel( 'Reduced motion fallback' )
+			.selectOption( 'show-first-frame' );
+		await expect( frameInput ).toHaveCount( 0 );
+		await expect
+			.poll( () => distinctColours( previewCanvas ), { timeout: 10000 } )
+			.toBeGreaterThan( 1 );
+
+		if ( openedPanel ) {
+			await panel.click();
+		}
+	} );
+
+	test( 'previews the animation and offers the frame control to a user who cannot upload files', async ( {
+		browser,
+		baseURL,
+	} ) => {
+		const username = `lottie-contributor-${ suffix }`;
+		const password = `Pw-${ suffix }-x!`;
+
+		const adminContext = await browser.newContext( { baseURL } );
+		const adminPage = await adminContext.newPage();
+		await adminPage.goto( '/wp-admin/' );
+		const nonce = await (
+			await adminPage.request.get(
+				'/wp-admin/admin-ajax.php?action=rest-nonce'
+			)
+		).text();
+		const created = await adminPage.request.post(
+			'/?rest_route=/wp/v2/users',
+			{
+				headers: { 'X-WP-Nonce': nonce },
+				data: {
+					username,
+					email: `${ username }@example.com`,
+					password,
+					roles: [ 'contributor' ],
+				},
+			}
+		);
+		expect( created.ok() ).toBeTruthy();
+		const userId = ( await created.json() ).id;
+
+		const context = await browser.newContext( {
+			baseURL,
+			viewport: { width: 1440, height: 900 },
+		} );
+		try {
+			// Stops the Playground from logging this session in as the admin.
+			await context.addCookies( [
+				{
+					name: 'playground_auto_login_already_happened',
+					value: '1',
+					url: baseURL,
+				},
+			] );
+			const page = await context.newPage();
+			await page.goto( '/wp-login.php' );
+			await page.locator( '#user_login' ).fill( username );
+			await page.locator( '#user_pass' ).fill( password );
+			await page.locator( '#wp-submit' ).click();
+			await page.waitForURL( /wp-admin/ );
+
+			await allowCrossOriginAssets( page );
+			await openNewPost( page );
+			await expect
+				.poll( () =>
+					page.evaluate( () =>
+						window.wp.data
+							.select( 'core' )
+							.canUser( 'create', 'media' )
+					)
+				)
+				.toBe( false );
+
+			const editor = new Editor( { page } );
+			await editor.insertBlock( {
+				name: 'lottie-lite/animation',
+				attributes: {
+					lottie: lottieAttribute( media.lottie.source_url, {
+						breakpoints: [
+							{
+								file: media.lottie.id,
+								src: media.lottie.source_url,
+								minWidth: 0,
+							},
+						],
+					} ),
+				},
+			} );
+			const block = editor.canvas.locator(
+				'[data-type="lottie-lite/animation"]'
+			);
+			await expectCanvasDrawn( block.locator( 'canvas' ) );
+
+			await editor.openDocumentSettingsSidebar();
+			await editor.selectBlocks( block );
+			const blockTab = page.getByRole( 'tab', {
+				name: 'Block',
+				exact: true,
+			} );
+			if ( await blockTab.count() ) {
+				await blockTab.click();
+			}
+			const sidebar = page.locator( '.interface-complementary-area' );
+			const panel = sidebar.getByRole( 'button', {
+				name: 'Lottie Animation',
+			} );
+			if ( ( await panel.getAttribute( 'aria-expanded' ) ) === 'false' ) {
+				await panel.click();
+			}
+
+			await sidebar
+				.getByLabel( 'Reduced motion fallback' )
+				.selectOption( 'show-frame' );
+
+			await expectCanvasDrawn( sidebar.locator( 'canvas' ).first() );
+			await expect(
+				sidebar.getByRole( 'spinbutton', { name: 'Frame' } )
+			).toBeVisible();
+			await expect(
+				sidebar.getByRole( 'button', { name: 'Select Animation' } )
+			).toHaveCount( 0 );
+		} finally {
+			await context.close();
+			await adminPage.request.delete(
+				`/?rest_route=/wp/v2/users/${ userId }&force=true&reassign=1`,
+				{ headers: { 'X-WP-Nonce': nonce } }
+			);
+			await adminContext.close();
 		}
 	} );
 

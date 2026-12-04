@@ -47,7 +47,8 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	const prefersReducedMotion = window.matchMedia(
 		'(prefers-reduced-motion: reduce)'
 	).matches;
-	// Option: config.reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'hide'
+	// Option: config.reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'show-frame' | 'hide'
+	// config.reducedMotionFrame: the frame (0-based) held by 'show-frame', clamped to the animation's range
 	// Default: 'show-first-frame' for the animation block, 'hide' otherwise (for backward compatibility)
 	const fallback =
 		config.reducedMotionFallback ||
@@ -55,7 +56,9 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 	const stillFrame =
 		prefersReducedMotion &&
-		( fallback === 'show-first-frame' || fallback === 'show-last-frame' );
+		( fallback === 'show-first-frame' ||
+			fallback === 'show-last-frame' ||
+			fallback === 'show-frame' );
 
 	if ( prefersReducedMotion ) {
 		if ( fallback === 'hide' ) {
@@ -277,11 +280,19 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 			if ( stillFrame ) {
 				player.addEventListener( 'load', () => {
-					player.setFrame(
-						fallback === 'show-first-frame'
-							? 0
-							: player.totalFrames - 1
-					);
+					let frame = player.totalFrames - 1;
+					if ( fallback === 'show-first-frame' ) {
+						frame = 0;
+					} else if ( fallback === 'show-frame' ) {
+						frame = Math.min(
+							Math.max(
+								0,
+								Number( config.reducedMotionFrame ) || 0
+							),
+							frame
+						);
+					}
+					player.setFrame( frame );
 					player.pause();
 				} );
 			}

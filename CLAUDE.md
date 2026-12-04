@@ -216,7 +216,8 @@ The `lottie` attribute added to supported blocks contains:
   overlay: boolean,                  // Overlay vs replace image
   loop: boolean,                     // Animation looping
   bounce: boolean,                   // Reverse playback mode
-  reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'hide'
+  reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'show-frame' | 'hide'
+  reducedMotionFrame: number         // frame shown when reducedMotionFallback is 'show-frame'
   fit?: 'contain' | 'cover'          // Unset: cover for Cover blocks, contain otherwise
 }
 ```

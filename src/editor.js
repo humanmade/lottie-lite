@@ -116,11 +116,17 @@ function addAttribute( settings ) {
 							'no-change',
 							'show-first-frame',
 							'show-last-frame',
+							'show-frame',
 							'hide',
 						],
 						default: 'hide',
 						description:
 							'Fallback for prefers-reduced-motion users',
+					},
+					reducedMotionFrame: {
+						type: 'number',
+						description:
+							'Frame shown when the reduced motion fallback is show-frame',
 					},
 				},
 			},
