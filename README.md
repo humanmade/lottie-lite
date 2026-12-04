@@ -67,13 +67,13 @@ npm run playground:start
 npm run test:e2e
 ```
 
-The Playground environment runs on `http://localhost:9400` with WordPress 6.8, PHP 8.3, and auto-login enabled.
+The Playground environment runs on `http://localhost:9400` with WordPress 7.1, PHP 8.3 (set by `--wp` and `--php` in `playground:start`), and auto-login enabled.
 
 #### CI Testing
 
 Tests run automatically on GitHub Actions using a matrix of:
 - **PHP versions**: 8.3, 8.4
-- **WordPress versions**: 6.7, 6.8, latest
+- **WordPress versions**: 6.9, 7.0, 7.1
 
 This ensures compatibility across multiple PHP and WordPress versions.
 
