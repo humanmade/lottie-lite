@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+@AGENTS.md
+
 ## Project Overview
 
 Lottie Lite is a WordPress plugin that extends core image blocks (Image, Cover, Media & Text) with support for Lottie animations. The plugin allows overlaying or replacing images with Lottie animations, with responsive breakpoints and interactive triggers.
