@@ -28,7 +28,7 @@ module.exports = defineConfig( {
 		baseURL,
 		trace: 'on-first-retry',
 		screenshot: 'only-on-failure',
-		video: 'retain-on-failure',
+		video: process.env.LOTTIE_VIDEO ? 'on' : 'retain-on-failure',
 		actionTimeout: 15000,
 		navigationTimeout: 30000,
 	},

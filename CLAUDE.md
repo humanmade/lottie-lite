@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+@AGENTS.md
+
 ## Project Overview
 
 Lottie Lite is a WordPress plugin that extends core image blocks (Image, Cover, Media & Text) with support for Lottie animations. The plugin allows overlaying or replacing images with Lottie animations, with responsive breakpoints and interactive triggers.
@@ -49,15 +51,13 @@ npm run test:e2e:watch
 ```
 
 WordPress Playground runs on `http://localhost:9400` with:
-- WordPress 6.8
-- PHP 8.3
+- WordPress 7.1 and PHP 8.3 (set by `--wp` and `--php` in `npm run playground:start`; CI passes each matrix version the same way)
 - Auto-login as admin/password
 - Debug mode enabled
 
 The environment is configured via `blueprint.json` which defines:
-- WordPress and PHP versions
 - Auto-login credentials
-- Theme installation (twentytwentyfour)
+- Theme installation (twentytwentyfive)
 - Plugin activation
 - Debug constants
 
@@ -66,9 +66,10 @@ Test files are in `tests/e2e/` and use Playwright Test with `@wordpress/e2e-test
 ### Blueprint Configuration
 
 The `blueprint.json` file defines the WordPress Playground environment:
-- `preferredVersions`: WordPress and PHP versions
 - `steps`: Array of setup actions (login, install plugins/themes, set config)
 - `landingPage`: Default page to load
+
+The WordPress and PHP versions come from the `--wp` and `--php` CLI flags. Do not set `preferredVersions` in `blueprint.json`: it overrides those flags, so every matrix version would run the same WordPress.
 
 Modify the blueprint to change the test environment configuration.
 
@@ -88,8 +89,9 @@ GitHub Actions workflows automate testing, linting, and releases:
 - Uses WordPress Playground CLI on port 9400
 - Tests run in a matrix across multiple versions:
   - PHP: 8.3, 8.4
-  - WordPress: 6.7, 6.8, latest
-- Configured via `blueprint.json` with version overrides via CLI flags (`--php`, `--wp`)
+  - WordPress: 6.9, 7.0, 7.1
+- Configured via `blueprint.json`, with the versions set by CLI flags (`--php`, `--wp`)
+- Checks the running WordPress version against the matrix before the tests run
 - Uploads test results and failure artifacts (named per matrix combination)
 - Posts test summaries as PR comments
 

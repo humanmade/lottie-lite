@@ -38,7 +38,19 @@ test.describe( 'Lottie Lite Plugin', () => {
 			.locator( '#wpbody-content' )
 			.getByRole( 'link', { name: /Add (New )?Post/ } )
 			.click();
-		await page.getByRole( 'button', { name: 'Close' } ).click();
+		// The welcome guide covers the editor on a fresh profile. Wait for
+		// either the guide or the editor toolbar, then close the guide.
+		const welcomeGuide = page
+			.getByRole( 'dialog' )
+			.filter( { hasText: 'Welcome to the editor' } );
+		await welcomeGuide
+			.or( page.getByRole( 'region', { name: 'Editor top bar' } ) )
+			.first()
+			.waitFor();
+		if ( await welcomeGuide.isVisible() ) {
+			await welcomeGuide.getByRole( 'button', { name: 'Close' } ).click();
+		}
+		await expect( welcomeGuide ).toBeHidden();
 		await editor.openDocumentSettingsSidebar();
 		await page
 			.locator( 'iframe[name="editor-canvas"]' )
@@ -53,12 +65,17 @@ test.describe( 'Lottie Lite Plugin', () => {
 		await page
 			.getByRole( 'option', { name: 'Image', exact: true } )
 			.click();
+		// Newer WordPress versions open the image block sidebar on a Content
+		// tab. The Lottie panel is on the Settings tab.
+		await page
+			.getByRole( 'tab', { name: 'Settings', exact: true } )
+			.click();
 		await page
 			.getByRole( 'button', { name: 'Lottie Animation Lottie Logo' } )
 			.click();
-		await expect( page.locator( '#tabs-3-settings-view' ) ).toContainText(
-			'Lottie Animation'
-		);
+		await expect(
+			page.getByRole( 'tabpanel', { name: 'Settings' } )
+		).toContainText( 'Lottie Animation' );
 		await expect( page.getByLabel( 'Fit' ) ).toHaveValue( 'contain' );
 		await expect(
 			page.getByRole( 'option', { name: 'Show whole animation' } )
