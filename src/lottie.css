@@ -11,6 +11,23 @@
 	visibility: visible;
 }
 
+.wp-block-lottie-lite-animation {
+	position: relative;
+	aspect-ratio: var(--lottie-lite-aspect-ratio, 1);
+}
+
+:where(.is-layout-flex) > .wp-block-lottie-lite-animation {
+	width: 100%;
+}
+
+.wp-block-lottie-lite-animation canvas {
+	display: block;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
 [class*="wp-block-"][data-lottie] canvas {
 	opacity: 0;
 	position: absolute;

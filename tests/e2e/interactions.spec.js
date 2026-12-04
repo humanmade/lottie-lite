@@ -54,6 +54,14 @@ const posts = {
 		reducedMotionFallback: 'show-first-frame',
 	} ),
 	'reduced-last': imageBlock( { reducedMotionFallback: 'show-last-frame' } ),
+	'reduced-frame': imageBlock( {
+		reducedMotionFallback: 'show-frame',
+		reducedMotionFrame: 20,
+	} ),
+	'reduced-frame-past-end': imageBlock( {
+		reducedMotionFallback: 'show-frame',
+		reducedMotionFrame: 999,
+	} ),
 	'reduced-first-overlay': imageBlock( {
 		overlay: true,
 		reducedMotionFallback: 'show-first-frame',
@@ -245,6 +253,43 @@ test.describe( 'Reduced motion', () => {
 			expect( await colourName( page ) ).toBe( colour );
 		} );
 	}
+
+	test( 'show-frame holds the chosen frame', async ( { page } ) => {
+		await page.goto( links[ 'reduced-frame' ] );
+		await waitForPlayers( page );
+		await expect( page.locator( '[data-lottie]' ) ).toHaveClass(
+			/lottie-lite-reduced-motion-container/
+		);
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+		expect( await player( page, 'currentFrame' ) ).toBeGreaterThanOrEqual(
+			19
+		);
+		expect( await player( page, 'currentFrame' ) ).toBeLessThanOrEqual(
+			21
+		);
+		// It stays on that frame.
+		await page.waitForTimeout( 1500 );
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+		expect( await player( page, 'currentFrame' ) ).toBeGreaterThanOrEqual(
+			19
+		);
+		expect( await player( page, 'currentFrame' ) ).toBeLessThanOrEqual(
+			21
+		);
+	} );
+
+	test( 'show-frame stops at the last frame when the frame is past the end', async ( {
+		page,
+	} ) => {
+		await page.goto( links[ 'reduced-frame-past-end' ] );
+		await waitForPlayers( page );
+		const total = await player( page, 'totalFrames' );
+		expect( await player( page, 'isPlaying' ) ).toBe( false );
+		expect( await player( page, 'currentFrame' ) ).toBeGreaterThanOrEqual(
+			total - 2
+		);
+		await expect.poll( () => colourName( page ) ).toBe( 'blue' );
+	} );
 
 	test( 'show-first-frame keeps the image visible when overlaying', async ( {
 		page,

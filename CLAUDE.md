@@ -154,11 +154,27 @@ The versioned ZIP file will contain only production files (build artifacts, PHP 
 
 ## Architecture
 
+### Lottie Animation Block
+
+`lottie-lite/animation` is a dynamic block for an animation without an image. Its metadata is `src/animation/block.json`, which wp-scripts copies to `build/animation/block.json`; PHP registers the block from there with `render_animation_block()` as the render callback.
+
+- Attributes: the same `lottie` object as the image blocks (no `overlay`) and `alt`
+- Renders an empty `<div class="wp-block-lottie-lite-animation">`; the `render_block` filter adds `data-lottie` and `src/lottie.js` appends the canvas
+- The wrapper's `--lottie-lite-aspect-ratio` comes from the smallest breakpoint's attachment metadata, then from the player's `animationSize()` when that is missing
+- `alt` renders as `role="img"` with `aria-label`; empty alt renders `aria-hidden="true"`
+- `reducedMotionFallback` defaults to `show-first-frame` for this block, because there is no image to fall back to; `hide` hides the block
+- Editor code is in `src/animation/` and the shared settings panel is `src/animation/settings.js`
+
+### Lottie-only Media Picker
+
+Lottie pickers pass `LOTTIE_ALLOWED_TYPES` from `src/utils/media.js` as `allowedTypes`. It includes `video/lottie+json`, which no stored file has. The `ajax_query_attachments_args` filter in `lottie-lite.php` sees that type, queries `application/json` and `application/zip`, and keeps attachments whose metadata has `isLottie` or whose file ends in `.lottie`. The marker stays inside `post_mime_type` because any other query arg stops the media modal showing files uploaded in it.
+
 ### Three-Part System
 
 1. **Editor (`src/editor.js`)**: Block editor integration using WordPress Hooks API
    - Extends core blocks by filtering `editor.BlockEdit` and `blocks.registerBlockType`
    - Adds `lottie` attribute object to supported blocks (core/image, core/cover, core/media-text)
+   - Registers the `lottie-lite/animation` block (`src/animation/`)
    - Provides Inspector Controls panel for configuring animations with breakpoints
    - Uses `@lottiefiles/dotlottie-web` for preview rendering in editor
 
@@ -200,7 +216,8 @@ The `lottie` attribute added to supported blocks contains:
   overlay: boolean,                  // Overlay vs replace image
   loop: boolean,                     // Animation looping
   bounce: boolean,                   // Reverse playback mode
-  reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'hide'
+  reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'show-frame' | 'hide'
+  reducedMotionFrame: number         // frame shown when reducedMotionFallback is 'show-frame'
   fit?: 'contain' | 'cover'          // Unset: cover for Cover blocks, contain otherwise
 }
 ```
@@ -264,11 +281,9 @@ Frontend behavior is in `src/lottie.js`. Key areas:
 
 ### Changing Editor UI
 
-Inspector Controls panel in `src/editor.js`:
-- Line 56-342: `LottieAnimationPanel` higher-order component
-- Line 199-313: Breakpoint list with MediaUpload and RangeControl
-- Line 81-103: Interaction mode SelectControl
-- Line 104-131: Reduced motion fallback SelectControl
+- `src/editor.js`: `LottieAnimationPanel` higher-order component that adds the panel to the image blocks, and the `lottie` attribute schema
+- `src/animation/settings.js`: `LottieSettings`, the controls shared by the image blocks and the animation block (interaction, reduced motion, overlay, fit, loop, bounce, breakpoints)
+- `src/animation/edit.js`: the animation block's placeholder, preview, replace button and alternative text
 
 ### Version Bumping
 

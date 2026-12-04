@@ -3,19 +3,8 @@
 import './utils/wasm';
 import { DotLottie } from '@lottiefiles/dotlottie-web';
 
+import { getRenderConfig } from './utils/render-config';
 import './lottie.css';
-
-/**
- * Draws at the screen's full pixel density and redraws when the canvas size changes.
- *
- * @return {Object} DotLottie render config.
- */
-function getRenderConfig() {
-	return {
-		autoResize: true,
-		devicePixelRatio: window.devicePixelRatio || 1,
-	};
-}
 
 /**
  * Redraws the player when the pixel density changes, for example on browser zoom
@@ -43,7 +32,12 @@ function redrawOnPixelRatioChange( getPlayer ) {
 document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	const img = lottie.querySelector( 'img' );
 
-	if ( ! img ) {
+	// The standalone animation block has no image; the canvas fills the block.
+	const isAnimationBlock = lottie.classList.contains(
+		'wp-block-lottie-lite-animation'
+	);
+
+	if ( ! img && ! isAnimationBlock ) {
 		return;
 	}
 
@@ -53,17 +47,27 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	const prefersReducedMotion = window.matchMedia(
 		'(prefers-reduced-motion: reduce)'
 	).matches;
-	// Option: config.reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'hide'
-	// Default: 'hide' (for backward compatibility)
-	const fallback = config.reducedMotionFallback || 'hide';
+	// Option: config.reducedMotionFallback: 'no-change' | 'show-first-frame' | 'show-last-frame' | 'show-frame' | 'hide'
+	// config.reducedMotionFrame: the frame (0-based) held by 'show-frame', clamped to the animation's range
+	// Default: 'show-first-frame' for the animation block, 'hide' otherwise (for backward compatibility)
+	const fallback =
+		config.reducedMotionFallback ||
+		( isAnimationBlock ? 'show-first-frame' : 'hide' );
 
 	const stillFrame =
 		prefersReducedMotion &&
-		( fallback === 'show-first-frame' || fallback === 'show-last-frame' );
+		( fallback === 'show-first-frame' ||
+			fallback === 'show-last-frame' ||
+			fallback === 'show-frame' );
 
 	if ( prefersReducedMotion ) {
 		if ( fallback === 'hide' ) {
 			// Show static image, do not initialize animation
+			if ( isAnimationBlock ) {
+				// There is no image to fall back to.
+				lottie.hidden = true;
+				return;
+			}
 			lottie.classList.remove( 'lottie-img-hidden' );
 			return;
 		}
@@ -73,12 +77,18 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	const canvas = document.createElement( 'canvas' );
 	canvas.id = config.id;
 
-	const isLazy = img.loading === 'lazy';
+	// The animation block always waits until it is in view.
+	const isLazy = isAnimationBlock || img.loading === 'lazy';
 
 	// Check if this is a cover block
 	const isCoverBlock = lottie.classList.contains( 'wp-block-cover' );
 
-	if ( isCoverBlock ) {
+	// Image blocks size the canvas to match the image.
+	const placesCanvas = ! isCoverBlock && ! isAnimationBlock;
+
+	if ( isAnimationBlock ) {
+		lottie.appendChild( canvas );
+	} else if ( isCoverBlock ) {
 		// Keep the canvas below the overlay and inner container.
 		img.after( canvas );
 	} else {
@@ -87,7 +97,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 	}
 
 	// Hide image if not overlaying.
-	if ( ! config.overlay ) {
+	if ( ! isAnimationBlock && ! config.overlay ) {
 		lottie.classList.add( 'lottie-img-hidden' );
 	}
 
@@ -134,7 +144,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		canvas.style.height = `${ img.offsetHeight }px`;
 	}
 
-	if ( ! isCoverBlock ) {
+	if ( placesCanvas ) {
 		const resizeObserver = new ResizeObserver( placeCanvas );
 		resizeObserver.observe( img );
 		resizeObserver.observe( lottie );
@@ -191,7 +201,15 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		}
 	}
 
-	function setAnimation() {
+	function setAspectRatio( width, height ) {
+		lottie.style.setProperty(
+			'--lottie-lite-aspect-ratio',
+			`${ width } / ${ height }`
+		);
+	}
+
+	// The largest breakpoint below the viewport width, or null.
+	function matchingBreakpoint() {
 		let breakpoint = null;
 
 		config.breakpoints.forEach( ( bp ) => {
@@ -200,16 +218,27 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			}
 		} );
 
+		return breakpoint;
+	}
+
+	function setAnimation() {
+		const breakpoint = matchingBreakpoint();
+
+		// The animation block takes no space when no breakpoint matches.
+		if ( isAnimationBlock ) {
+			lottie.hidden = ! breakpoint;
+		}
+
 		if ( breakpoint && current.src !== breakpoint.src ) {
 			current = breakpoint;
 
 			removeAnimation();
 
-			if ( ! config.overlay ) {
+			if ( ! isAnimationBlock && ! config.overlay ) {
 				lottie.classList.add( 'lottie-img-hidden' );
 			}
 
-			if ( ! isCoverBlock ) {
+			if ( placesCanvas ) {
 				placeCanvas();
 			}
 
@@ -230,15 +259,40 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			}
 
 			dotLottie = new DotLottie( lottieConfig );
+			const player = dotLottie;
+
+			if ( isAnimationBlock ) {
+				// Size the block to the animation.
+				if ( current.width > 0 && current.height > 0 ) {
+					setAspectRatio( current.width, current.height );
+				} else {
+					player.addEventListener( 'load', () => {
+						if ( player !== dotLottie ) {
+							return;
+						}
+						const { width, height } = player.animationSize();
+						if ( width > 0 && height > 0 ) {
+							setAspectRatio( width, height );
+						}
+					} );
+				}
+			}
 
 			if ( stillFrame ) {
-				const player = dotLottie;
 				player.addEventListener( 'load', () => {
-					player.setFrame(
-						fallback === 'show-first-frame'
-							? 0
-							: player.totalFrames - 1
-					);
+					let frame = player.totalFrames - 1;
+					if ( fallback === 'show-first-frame' ) {
+						frame = 0;
+					} else if ( fallback === 'show-frame' ) {
+						frame = Math.min(
+							Math.max(
+								0,
+								Number( config.reducedMotionFrame ) || 0
+							),
+							frame
+						);
+					}
+					player.setFrame( frame );
 					player.pause();
 				} );
 			}
@@ -250,7 +304,9 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 			observer.observe( lottie );
 
 			// Add a styling hook.
-			canvas.className = img.className || '';
+			if ( ! isAnimationBlock ) {
+				canvas.className = img.className || '';
+			}
 			lottie.classList.add( 'lottie-initialized' );
 
 			lottie.dispatchEvent( new CustomEvent( 'lottieReady' ) );
@@ -266,34 +322,63 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 		}
 	}
 
+	const triggerTarget = isAnimationBlock ? lottie : img?.parentElement;
+
+	// An animation with alternative text can be triggered from the keyboard.
+	const isFocusable =
+		isAnimationBlock &&
+		! stillFrame &&
+		lottie.getAttribute( 'role' ) === 'img';
+
 	if ( ! stillFrame && config.trigger === 'click' ) {
-		img.parentElement.addEventListener( 'click', () => {
+		const playAnimation = () => {
 			if ( dotLottie?.isLoaded ) {
 				dotLottie.play();
 			}
-		} );
+		};
+
+		triggerTarget.addEventListener( 'click', playAnimation );
+
+		if ( isFocusable ) {
+			lottie.tabIndex = 0;
+			lottie.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Enter' || event.key === ' ' ) {
+					event.preventDefault();
+					playAnimation();
+				}
+			} );
+		}
 	}
 
 	if ( ! stillFrame && config.trigger === 'hover' ) {
-		img.parentElement.addEventListener( 'mouseenter', () => {
+		const playForward = () => {
 			if ( dotLottie?.isLoaded ) {
 				dotLottie.setMode( 'forward' );
 				dotLottie.play();
 			}
-		} );
-		img.parentElement.addEventListener( 'mouseleave', () => {
+		};
+		const playReverse = () => {
 			if ( dotLottie?.isLoaded ) {
 				dotLottie.setMode( 'reverse' );
 				dotLottie.play();
 			}
-		} );
+		};
+
+		triggerTarget.addEventListener( 'mouseenter', playForward );
+		triggerTarget.addEventListener( 'mouseleave', playReverse );
+
+		if ( isFocusable ) {
+			lottie.tabIndex = 0;
+			lottie.addEventListener( 'focus', playForward );
+			lottie.addEventListener( 'blur', playReverse );
+		}
 	}
 
 	redrawOnPixelRatioChange( () => dotLottie );
 
 	window.addEventListener( 'resize', () => {
 		requestAnimationFrame( () => {
-			if ( ! isCoverBlock ) {
+			if ( placesCanvas ) {
 				placeCanvas();
 			}
 			setAnimation();
@@ -302,5 +387,7 @@ document.querySelectorAll( '[data-lottie]' ).forEach( ( lottie ) => {
 
 	if ( ! isLazy ) {
 		setAnimation();
+	} else if ( isAnimationBlock ) {
+		lottie.hidden = ! matchingBreakpoint();
 	}
 } );
